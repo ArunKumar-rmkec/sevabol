@@ -89,6 +89,7 @@ export interface DialogState {
   lang: Lang;
   pendingFlow: 'bill_status' | 'bill_pay' | 'certificate_status' | null;
   pendingDigits: string | null;
+  previousDigits?: string | null;
   lastConsumerNumber: string | null;
   attempts: number;
   silenceCount: number;

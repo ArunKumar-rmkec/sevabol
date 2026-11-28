@@ -1,7 +1,11 @@
 import consumersData from '../data/consumers.json';
 import certificatesData from '../data/certificates.json';
 import { detectIntent, detectSpokenLang } from './intent';
-import { extractDigits, formatDigitsInGroupsOfThree } from './numbers';
+import {
+  applyPartialCorrection,
+  extractDigits,
+  formatDigitsInGroupsOfThree,
+} from './numbers';
 import { localizeName, STRINGS } from './strings';
 import type {
   CertificateRecord,
@@ -47,12 +51,36 @@ function withReply(
   };
 }
 
+function tryPartialCorrection(
+  baseState: DialogState,
+  targetStep: 'confirm_consumer_number' | 'confirm_cert_id',
+  previousDigits: string | null | undefined,
+  utterance: string,
+  expectedLengths: readonly number[],
+  lang: Lang,
+): DialogResult | null {
+  if (!previousDigits) return null;
+  const corrected = applyPartialCorrection(previousDigits, utterance);
+  if (!corrected || !expectedLengths.includes(corrected.length)) return null;
+  return withReply(
+    {
+      ...baseState,
+      step: targetStep,
+      pendingDigits: corrected,
+      previousDigits: corrected,
+      attempts: 0,
+    },
+    STRINGS[lang].confirmNumber(formatDigitsInGroupsOfThree(corrected)),
+  );
+}
+
 export function createInitialState(lang: Lang = 'en'): DialogState {
   return {
     step: 'greeting',
     lang,
     pendingFlow: null,
     pendingDigits: null,
+    previousDigits: null,
     lastConsumerNumber: null,
     attempts: 0,
     silenceCount: 0,
@@ -221,19 +249,6 @@ export function stepDialog(
 
   if (baseState.step === 'ask_consumer_number') {
     const digits = extractDigits(trimmed, effectiveLang);
-    if (digits.length === 0 && detectIntent(trimmed, { expectingYesNo: true }) === 'no') {
-      return withReply(
-        {
-          ...baseState,
-          step: 'anything_else',
-          pendingFlow: null,
-          pendingDigits: null,
-          attempts: 0,
-        },
-        baseState.pendingFlow === 'bill_pay' ? s.paymentCancelled : s.anythingElsePrompt,
-      );
-    }
-
     if (digits.length === 12) {
       const grouped = formatDigitsInGroupsOfThree(digits);
       return withReply(
@@ -241,9 +256,34 @@ export function stepDialog(
           ...baseState,
           step: 'confirm_consumer_number',
           pendingDigits: digits,
+          previousDigits: digits,
           attempts: 0,
         },
         s.confirmNumber(grouped),
+      );
+    }
+
+    const partial = tryPartialCorrection(
+      baseState,
+      'confirm_consumer_number',
+      baseState.previousDigits,
+      trimmed,
+      [12],
+      effectiveLang,
+    );
+    if (partial) return partial;
+
+    if (digits.length === 0 && detectIntent(trimmed, { expectingYesNo: true }) === 'no') {
+      return withReply(
+        {
+          ...baseState,
+          step: 'anything_else',
+          pendingFlow: null,
+          pendingDigits: null,
+          previousDigits: null,
+          attempts: 0,
+        },
+        baseState.pendingFlow === 'bill_pay' ? s.paymentCancelled : s.anythingElsePrompt,
       );
     }
 
@@ -276,11 +316,22 @@ export function stepDialog(
         {
           ...baseState,
           pendingDigits: digits,
+          previousDigits: digits,
           attempts: 0,
         },
         s.confirmNumber(grouped),
       );
     }
+
+    const partial = tryPartialCorrection(
+      baseState,
+      'confirm_consumer_number',
+      baseState.pendingDigits,
+      trimmed,
+      [12],
+      effectiveLang,
+    );
+    if (partial) return partial;
 
     const intent = detectIntent(trimmed, { expectingYesNo: true });
     if (intent === 'yes') {
@@ -292,6 +343,7 @@ export function stepDialog(
             ...baseState,
             step: 'ask_consumer_number',
             pendingDigits: null,
+            previousDigits: null,
             attempts: nextAttempts,
           },
           s.consumerNotFound,
@@ -312,6 +364,7 @@ export function stepDialog(
               step: 'anything_else',
               lastConsumerNumber: consumer.consumerNumber,
               pendingDigits: null,
+              previousDigits: null,
               pendingFlow: null,
               attempts: 0,
             },
@@ -325,6 +378,7 @@ export function stepDialog(
             ...baseState,
             step: 'confirm_payment',
             lastConsumerNumber: consumer.consumerNumber,
+            previousDigits: null,
             attempts: 0,
           },
           s.confirmPayment(consumer.amount, consumer.dueDate),
@@ -355,6 +409,7 @@ export function stepDialog(
             step: 'anything_else',
             lastConsumerNumber: consumer.consumerNumber,
             pendingDigits: null,
+            previousDigits: null,
             pendingFlow: null,
             attempts: 0,
             history: [historyItem, ...baseState.history],
@@ -370,6 +425,7 @@ export function stepDialog(
           step: 'confirm_payment',
           lastConsumerNumber: consumer.consumerNumber,
           pendingDigits: consumer.consumerNumber,
+          previousDigits: null,
           pendingFlow: 'bill_pay',
           attempts: 0,
           history: [historyItem, ...baseState.history],
@@ -385,6 +441,7 @@ export function stepDialog(
           ...baseState,
           step: 'ask_consumer_number',
           pendingDigits: null,
+          previousDigits: baseState.pendingDigits,
           attempts: 0,
         },
         s.askConsumerNumber,
@@ -482,19 +539,6 @@ export function stepDialog(
 
   if (baseState.step === 'ask_cert_id') {
     const digits = extractDigits(trimmed, effectiveLang);
-    if (digits.length === 0 && detectIntent(trimmed, { expectingYesNo: true }) === 'no') {
-      return withReply(
-        {
-          ...baseState,
-          step: 'anything_else',
-          pendingFlow: null,
-          pendingDigits: null,
-          attempts: 0,
-        },
-        s.anythingElsePrompt,
-      );
-    }
-
     if (digits.length === 8 || digits.length === 10) {
       const grouped = formatDigitsInGroupsOfThree(digits);
       return withReply(
@@ -502,9 +546,34 @@ export function stepDialog(
           ...baseState,
           step: 'confirm_cert_id',
           pendingDigits: digits,
+          previousDigits: digits,
           attempts: 0,
         },
         s.confirmNumber(grouped),
+      );
+    }
+
+    const partial = tryPartialCorrection(
+      baseState,
+      'confirm_cert_id',
+      baseState.previousDigits,
+      trimmed,
+      [8, 10],
+      effectiveLang,
+    );
+    if (partial) return partial;
+
+    if (digits.length === 0 && detectIntent(trimmed, { expectingYesNo: true }) === 'no') {
+      return withReply(
+        {
+          ...baseState,
+          step: 'anything_else',
+          pendingFlow: null,
+          pendingDigits: null,
+          previousDigits: null,
+          attempts: 0,
+        },
+        s.anythingElsePrompt,
       );
     }
 
@@ -540,11 +609,22 @@ export function stepDialog(
         {
           ...baseState,
           pendingDigits: digits,
+          previousDigits: digits,
           attempts: 0,
         },
         s.confirmNumber(grouped),
       );
     }
+
+    const partial = tryPartialCorrection(
+      baseState,
+      'confirm_cert_id',
+      baseState.pendingDigits,
+      trimmed,
+      [8, 10],
+      effectiveLang,
+    );
+    if (partial) return partial;
 
     const intent = detectIntent(trimmed, { expectingYesNo: true });
     if (intent === 'yes') {
@@ -556,6 +636,7 @@ export function stepDialog(
             ...baseState,
             step: 'ask_cert_id',
             pendingDigits: null,
+            previousDigits: null,
             attempts: nextAttempts,
           },
           s.certNotFound,
@@ -576,6 +657,7 @@ export function stepDialog(
           ...baseState,
           step: 'anything_else',
           pendingDigits: null,
+          previousDigits: null,
           pendingFlow: null,
           attempts: 0,
           history: [historyItem, ...baseState.history],
@@ -591,6 +673,7 @@ export function stepDialog(
           ...baseState,
           step: 'ask_cert_id',
           pendingDigits: null,
+          previousDigits: baseState.pendingDigits,
           attempts: 0,
         },
         s.askCertId,

@@ -26,7 +26,6 @@ const UNICODE_DIGIT_MAP: Record<string, string> = {
 const SINGLE_DIGIT_WORDS: Record<string, string> = {
   // English
   zero: '0',
-  oh: '0',
   nil: '0',
   naught: '0',
   nought: '0',
@@ -158,14 +157,19 @@ const SINGLE_DIGIT_WORDS: Record<string, string> = {
   nau: '9',
 };
 
-// Ambiguous words that only act as digits when adjacent to other number tokens or in matching lang context
+// Ambiguous words that only act as digits when in a digit-run / adjacent number context
 const CONTEXT_SINGLE_DIGIT_WORDS: Record<string, { digit: string; lang: Lang }> = {
   o: { digit: '0', lang: 'en' },
+  oh: { digit: '0', lang: 'en' },
+  'ஓ': { digit: '0', lang: 'ta' },
+  'ओ': { digit: '0', lang: 'hi' },
   'ஒரு': { digit: '1', lang: 'ta' },
   oru: { digit: '1', lang: 'ta' },
   do: { digit: '2', lang: 'hi' },
   sat: { digit: '7', lang: 'hi' },
 };
+
+const CONTEXT_ZERO_TOKENS = new Set(['o', 'oh', 'ஓ', 'ओ']);
 
 const TENS_PREFIX_WORDS: Record<string, number> = {
   // English tens (can compose with 1-9, e.g. twenty three -> 23)
@@ -339,11 +343,96 @@ const FIXED_MULTI_DIGIT_WORDS: Record<string, string> = {
 const MULTIPLIER_WORDS: Record<string, number> = {
   double: 2,
   'डबल': 2,
+  'डब्बल': 2,
   'டபுள்': 2,
+  'டபிள்': 2,
   triple: 3,
   'ट्रिपल': 3,
+  'ट्रिप्पल': 3,
+  'ट्रीपल': 3,
   'ட்ரிபிள்': 3,
+  'டிரிபிள்': 3,
+  'ட்ரிப்பிள்': 3,
 };
+
+const FIRST_POSITION_WORDS = new Set([
+  'first',
+  'முதல்',
+  'முதல்ல',
+  'mudhal',
+  'muthal',
+  'पहला',
+  'पहले',
+  'पहली',
+  'शुरू',
+  'शुरुआत',
+  'फर्स्ट',
+  'pehla',
+  'pehle',
+  'pahle',
+  'pahla',
+]);
+
+const LAST_POSITION_WORDS = new Set([
+  'last',
+  'கடைசி',
+  'கடைசியா',
+  'kadaisi',
+  'kadasi',
+  'आखिरी',
+  'आख़िरी',
+  'आखरी',
+  'अंतिम',
+  'अन्तिम',
+  'पिछले',
+  'पिछला',
+  'लास्ट',
+  'aakhiri',
+  'aakhri',
+  'akhiri',
+  'akhri',
+  'antim',
+]);
+
+const DIGIT_UNIT_WORDS = new Set([
+  'digit',
+  'digits',
+  'number',
+  'numbers',
+  'num',
+  'இலக்கம்',
+  'இலக்கங்கள்',
+  'எண்',
+  'எண்கள்',
+  'நம்பர்',
+  'ilakkam',
+  'अंक',
+  'अंकों',
+  'नंबर',
+  'डिजिट',
+  'ank',
+  'anko',
+]);
+
+const CORRECTION_CONNECTORS = new Set([
+  'the',
+  'of',
+  'are',
+  'is',
+  'were',
+  'was',
+  'as',
+  'to',
+  'உள்ள',
+  'என்பது',
+  'ஆகும்',
+  'के',
+  'की',
+  'का',
+  'हैं',
+  'है',
+  'हो',
+]);
 
 function normalizeUnicodeDigits(input: string): string {
   let out = '';
@@ -351,6 +440,18 @@ function normalizeUnicodeDigits(input: string): string {
     out += UNICODE_DIGIT_MAP[ch] ?? ch;
   }
   return out;
+}
+
+function tokenizeNumberUtterance(utterance: string): string[] {
+  const normalized = normalizeUnicodeDigits(utterance).normalize('NFC').toLowerCase().trim();
+  if (!normalized) return [];
+
+  // Split words and digits cleanly even if glued together (e.g. "123four", "double5")
+  return normalized
+    .replace(/(\d)([^\d\s,;:.!?/|।\-–—])/g, '$1 $2')
+    .replace(/([^\d\s,;:.!?/|।\-–—])(\d)/g, '$1 $2')
+    .split(/[\s,;:.!?/|।\-–—'"()]+/)
+    .filter(Boolean);
 }
 
 function isPureDigits(token: string): boolean {
@@ -367,10 +468,22 @@ function isStrongNumberToken(token: string): boolean {
   );
 }
 
+function hasStrongNumberAhead(tokens: string[], startIndex: number): boolean {
+  for (let j = startIndex; j < tokens.length; j++) {
+    const t = tokens[j];
+    if (CONTEXT_ZERO_TOKENS.has(t)) continue;
+    return isStrongNumberToken(t);
+  }
+  return false;
+}
+
 function resolveDigitToken(
   token: string,
   prevToken: string | undefined,
   nextToken: string | undefined,
+  inDigitRun: boolean,
+  tokens: string[],
+  index: number,
 ): string | null {
   if (isPureDigits(token)) {
     return token;
@@ -383,6 +496,17 @@ function resolveDigitToken(
   }
   const ctx = CONTEXT_SINGLE_DIGIT_WORDS[token];
   if (ctx) {
+    if (CONTEXT_ZERO_TOKENS.has(token)) {
+      const connectedToStrong =
+        inDigitRun ||
+        (prevToken !== undefined && isStrongNumberToken(prevToken)) ||
+        hasStrongNumberAhead(tokens, index + 1);
+      if (connectedToStrong) {
+        return ctx.digit;
+      }
+      return null;
+    }
+
     const adjacentToNumber =
       (prevToken !== undefined && isStrongNumberToken(prevToken)) ||
       (nextToken !== undefined && isStrongNumberToken(nextToken));
@@ -393,23 +517,10 @@ function resolveDigitToken(
   return null;
 }
 
-/**
- * Extracts a string of digits from an utterance containing plain digits,
- * Tamil/Hindi/English number words, Tanglish/Hinglish words, or double/triple multipliers.
- */
-export function extractDigits(utterance: string, _lang?: Lang): string {
-  const normalized = normalizeUnicodeDigits(utterance).toLowerCase().trim();
-  if (!normalized) return '';
-
-  // Split words and digits cleanly even if glued together (e.g. "123four", "double5")
-  const rawTokens = normalized
-    .replace(/(\d)([^\d\s,;:.!?/|।\-–—])/g, '$1 $2')
-    .replace(/([^\d\s,;:.!?/|।\-–—])(\d)/g, '$1 $2')
-    .split(/[\s,;:.!?/|।\-–—'"()]+/)
-    .filter(Boolean);
-
+function extractDigitsFromTokens(rawTokens: string[]): string {
   let result = '';
   let pendingMultiplier = 1;
+  let inDigitRun = false;
 
   for (let i = 0; i < rawTokens.length; i++) {
     const token = rawTokens[i];
@@ -424,20 +535,27 @@ export function extractDigits(utterance: string, _lang?: Lang): string {
     if (token in TENS_PREFIX_WORDS) {
       const tensVal = TENS_PREFIX_WORDS[token];
       const nextDigit =
-        next !== undefined ? resolveDigitToken(next, token, rawTokens[i + 2]) : null;
+        next !== undefined
+          ? resolveDigitToken(next, token, rawTokens[i + 2], true, rawTokens, i + 1)
+          : null;
       if (nextDigit !== null && nextDigit.length === 1 && nextDigit !== '0') {
         const combined = String(tensVal + Number(nextDigit));
-        result += pendingMultiplier > 1 ? combined[0].repeat(pendingMultiplier) + combined.slice(1) : combined;
+        result +=
+          pendingMultiplier > 1
+            ? combined[0].repeat(pendingMultiplier) + combined.slice(1)
+            : combined;
         pendingMultiplier = 1;
+        inDigitRun = true;
         i++; // consume unit token
       } else {
         result += String(tensVal);
         pendingMultiplier = 1;
+        inDigitRun = true;
       }
       continue;
     }
 
-    const resolved = resolveDigitToken(token, prev, next);
+    const resolved = resolveDigitToken(token, prev, next, inDigitRun, rawTokens, i);
     if (resolved !== null) {
       if (pendingMultiplier > 1) {
         if (resolved.length === 1) {
@@ -449,13 +567,134 @@ export function extractDigits(utterance: string, _lang?: Lang): string {
       } else {
         result += resolved;
       }
+      inDigitRun = true;
     } else {
-      // Non-number word resets pending multiplier if any
+      // Non-number word resets pending multiplier and digit run
       pendingMultiplier = 1;
+      inDigitRun = false;
     }
   }
 
   return result;
+}
+
+/**
+ * Extracts a string of digits from an utterance containing plain digits,
+ * Tamil/Hindi/English number words, Tanglish/Hinglish words, or double/triple multipliers.
+ */
+export function extractDigits(utterance: string, _lang?: Lang): string {
+  const rawTokens = tokenizeNumberUtterance(utterance);
+  if (rawTokens.length === 0) return '';
+  return extractDigitsFromTokens(rawTokens);
+}
+
+function parseSmallCountToken(token: string | undefined): number | null {
+  if (!token) return null;
+  let valStr: string | null = null;
+  if (isPureDigits(token)) {
+    valStr = token;
+  } else if (token in SINGLE_DIGIT_WORDS) {
+    valStr = SINGLE_DIGIT_WORDS[token];
+  } else if (token in FIXED_MULTI_DIGIT_WORDS) {
+    valStr = FIXED_MULTI_DIGIT_WORDS[token];
+  } else if (token === 'ஒரு' || token === 'oru') {
+    valStr = '1';
+  } else if (token === 'do') {
+    valStr = '2';
+  }
+  if (!valStr) return null;
+  const num = Number(valStr);
+  return num >= 1 && num <= 11 ? num : null;
+}
+
+export interface PartialCorrection {
+  position: 'first' | 'last';
+  count: number;
+  digits: string;
+}
+
+/**
+ * Parses a partial digit correction such as:
+ * - "last four digits are 7 8 9 0"
+ * - "first three digits are 0 4 1"
+ * - "கடைசி நான்கு இலக்கம் 7 8 9 0"
+ * - "आखिरी चार अंक 7 8 9 0"
+ */
+export function parsePartialCorrection(utterance: string): PartialCorrection | null {
+  const tokens = tokenizeNumberUtterance(utterance);
+  if (tokens.length < 2) return null;
+
+  let posIdx = -1;
+  let position: 'first' | 'last' | null = null;
+  for (let i = 0; i < tokens.length; i++) {
+    if (FIRST_POSITION_WORDS.has(tokens[i])) {
+      posIdx = i;
+      position = 'first';
+      break;
+    }
+    if (LAST_POSITION_WORDS.has(tokens[i])) {
+      posIdx = i;
+      position = 'last';
+      break;
+    }
+  }
+  if (posIdx === -1 || !position) return null;
+
+  let cursor = posIdx + 1;
+  while (cursor < tokens.length && CORRECTION_CONNECTORS.has(tokens[cursor])) {
+    cursor++;
+  }
+  if (cursor >= tokens.length) return null;
+
+  let explicitCount: number | null = null;
+  let digitsStartIdx = cursor;
+
+  const countCandidate = parseSmallCountToken(tokens[cursor]);
+  if (countCandidate !== null && cursor + 1 < tokens.length) {
+    const afterCount = tokens[cursor + 1];
+    const remainingDigits = extractDigitsFromTokens(tokens.slice(cursor + 1));
+    if (
+      DIGIT_UNIT_WORDS.has(afterCount) ||
+      CORRECTION_CONNECTORS.has(afterCount) ||
+      remainingDigits.length === countCandidate
+    ) {
+      explicitCount = countCandidate;
+      digitsStartIdx = cursor + 1;
+    }
+  }
+
+  const digits = extractDigitsFromTokens(tokens.slice(digitsStartIdx));
+  if (!digits) return null;
+
+  if (explicitCount !== null) {
+    if (digits.length !== explicitCount) return null;
+    return { position, count: explicitCount, digits };
+  }
+
+  return { position, count: digits.length, digits };
+}
+
+/**
+ * Applies a partial digit correction onto a previously heard number.
+ * Returns null if the utterance is not a valid partial correction for previousDigits.
+ */
+export function applyPartialCorrection(
+  previousDigits: string,
+  utterance: string,
+): string | null {
+  const cleanPrev = previousDigits.replace(/\D/g, '');
+  if (!cleanPrev) return null;
+
+  const parsed = parsePartialCorrection(utterance);
+  if (!parsed) return null;
+  if (parsed.digits.length === 0 || parsed.digits.length >= cleanPrev.length) {
+    return null;
+  }
+
+  if (parsed.position === 'last') {
+    return cleanPrev.slice(0, cleanPrev.length - parsed.digits.length) + parsed.digits;
+  }
+  return parsed.digits + cleanPrev.slice(parsed.digits.length);
 }
 
 /**

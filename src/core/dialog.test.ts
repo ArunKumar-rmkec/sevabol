@@ -116,6 +116,94 @@ describe('dialog state machine — bill status flow', () => {
     expect(rConfirm.reply.toLowerCase()).toContain('paid');
   });
 
+  it('supports partial correction in English after rejecting read-back and directly on confirmation', () => {
+    let state = createInitialState('en');
+    state = stepDialog(state, 'check my bill', 'en').state;
+    state = stepDialog(state, '041234561111', 'en').state;
+    expect(state.step).toBe('confirm_consumer_number');
+
+    const rNo = stepDialog(state, 'no, that is wrong', 'en');
+    state = rNo.state;
+    expect(state.step).toBe('ask_consumer_number');
+    expect(state.pendingDigits).toBeNull();
+
+    const rFixLast = stepDialog(state, 'last four digits are 7 8 9 0', 'en');
+    state = rFixLast.state;
+    expect(state.step).toBe('confirm_consumer_number');
+    expect(rFixLast.reply).toContain('041 234 567 890');
+
+    // Direct "first three" correction while on confirmation step
+    const rFixFirst = stepDialog(state, 'first three digits are 9 9 9', 'en');
+    expect(rFixFirst.state.step).toBe('confirm_consumer_number');
+    expect(rFixFirst.reply).toContain('999 234 567 890');
+
+    const rFixBack = stepDialog(rFixFirst.state, 'first three digits are 0 4 1', 'en');
+    const rConfirmed = stepDialog(rFixBack.state, 'yes', 'en');
+    expect(rConfirmed.state.step).toBe('confirm_payment');
+    expect(rConfirmed.ui.billCard?.consumerNumber).toBe('041234567890');
+    expect(rConfirmed.reply).toContain('640');
+  });
+
+  it('supports partial correction in Tamil after rejecting read-back', () => {
+    let state = createInitialState('ta');
+    state = stepDialog(state, 'மின்சார பில் பார்க்கணும்', 'ta').state;
+    state = stepDialog(state, '999234561111', 'ta').state;
+    expect(state.step).toBe('confirm_consumer_number');
+
+    const rNo = stepDialog(state, 'இல்லை தவறு', 'ta');
+    state = rNo.state;
+    expect(state.step).toBe('ask_consumer_number');
+
+    const rFixLast = stepDialog(
+      state,
+      'கடைசி நான்கு இலக்கம் ஏழு எட்டு ஒன்பது பூஜ்ஜியம்',
+      'ta',
+    );
+    state = rFixLast.state;
+    expect(state.step).toBe('confirm_consumer_number');
+    expect(rFixLast.reply).toContain('999 234 567 890');
+
+    const rFixFirst = stepDialog(
+      state,
+      'முதல் மூன்று இலக்கம் பூஜ்ஜியம் நான்கு ஒன்று',
+      'ta',
+    );
+    state = rFixFirst.state;
+    expect(state.step).toBe('confirm_consumer_number');
+    expect(rFixFirst.reply).toContain('041 234 567 890');
+
+    const rConfirmed = stepDialog(state, 'ஆமாம்', 'ta');
+    expect(rConfirmed.state.step).toBe('confirm_payment');
+    expect(rConfirmed.reply).toContain('ரவி குமார்');
+    expect(rConfirmed.reply).toContain('640');
+  });
+
+  it('supports partial correction in Hindi after rejecting read-back', () => {
+    let state = createInitialState('hi');
+    state = stepDialog(state, 'मेरा बिजली बिल देखना है', 'hi').state;
+    state = stepDialog(state, '999234561111', 'hi').state;
+    expect(state.step).toBe('confirm_consumer_number');
+
+    const rNo = stepDialog(state, 'नहीं गलत है', 'hi');
+    state = rNo.state;
+    expect(state.step).toBe('ask_consumer_number');
+
+    const rFixLast = stepDialog(state, 'आखिरी चार अंक 7 8 9 0', 'hi');
+    state = rFixLast.state;
+    expect(state.step).toBe('confirm_consumer_number');
+    expect(rFixLast.reply).toContain('999 234 567 890');
+
+    const rFixFirst = stepDialog(state, 'पहले तीन अंक शून्य चार एक', 'hi');
+    state = rFixFirst.state;
+    expect(state.step).toBe('confirm_consumer_number');
+    expect(rFixFirst.reply).toContain('041 234 567 890');
+
+    const rConfirmed = stepDialog(state, 'हाँ', 'hi');
+    expect(rConfirmed.state.step).toBe('confirm_payment');
+    expect(rConfirmed.reply).toContain('रवि कुमार');
+    expect(rConfirmed.reply).toContain('640');
+  });
+
   it('re-prompts twice on bad numbers then shows keypad on 3rd failure', () => {
     let state = createInitialState('en');
     state = stepDialog(state, 'check my bill', 'en').state;
