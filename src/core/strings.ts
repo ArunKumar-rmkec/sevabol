@@ -100,6 +100,11 @@ export interface LanguageStrings {
     registeredLabel: string;
     smsComplaintSent: string;
     clearHistory: string;
+    howItWorksTitle: string;
+    stepSpeechLabel: string;
+    stepEngineLabel: string;
+    stepReplyLabel: string;
+    samplesLabel: string;
     handsFreeLabel: string;
     handsFreeOn: string;
     handsFreeOff: string;
@@ -357,6 +362,11 @@ export const STRINGS: Record<Lang, LanguageStrings> = {
       registeredLabel: 'Registered',
       smsComplaintSent: 'SMS sent',
       clearHistory: 'Clear',
+      howItWorksTitle: 'How SevaBol Works (On-Device)',
+      stepSpeechLabel: 'Voice / Text',
+      stepEngineLabel: 'Intent & Number Engine',
+      stepReplyLabel: 'Spoken Reply',
+      samplesLabel: 'Try sample phrases',
       handsFreeLabel: 'Hands-free',
       handsFreeOn: 'Hands-free on',
       handsFreeOff: 'Hands-free off',
@@ -476,6 +486,11 @@ export const STRINGS: Record<Lang, LanguageStrings> = {
       registeredLabel: 'பதிவு செய்யப்பட்டது',
       smsComplaintSent: 'SMS அனுப்பப்பட்டது',
       clearHistory: 'அழி',
+      howItWorksTitle: 'சேவாபோல் இயங்கும் விதம் (On-Device)',
+      stepSpeechLabel: 'குரல் / எழுத்து',
+      stepEngineLabel: 'சொல் & எண் பகுப்பாய்வு',
+      stepReplyLabel: 'குரல் பதில்',
+      samplesLabel: 'மாதிரி வாக்கியங்கள்',
       handsFreeLabel: 'தானியங்கி',
       handsFreeOn: 'தானியங்கி: இயக்கம்',
       handsFreeOff: 'தானியங்கி: நிறுத்தம்',
@@ -595,6 +610,11 @@ export const STRINGS: Record<Lang, LanguageStrings> = {
       registeredLabel: 'दर्ज',
       smsComplaintSent: 'SMS भेजा गया',
       clearHistory: 'साफ़ करें',
+      howItWorksTitle: 'सेवाबोल कैसे काम करता है (On-Device)',
+      stepSpeechLabel: 'आवाज़ / टेक्स्ट',
+      stepEngineLabel: 'इरादा और अंक इंजन',
+      stepReplyLabel: 'आवाज़ में जवाब',
+      samplesLabel: 'नमूना वाक्य आज़माएँ',
       handsFreeLabel: 'हैंड्स-फ़्री',
       handsFreeOn: 'हैंड्स-फ़्री चालू',
       handsFreeOff: 'हैंड्स-फ़्री बंद',

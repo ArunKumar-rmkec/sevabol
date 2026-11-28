@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import { BillCard } from './components/BillCard';
 import { CertificateCard } from './components/CertificateCard';
 import { ComplaintCard } from './components/ComplaintCard';
+import { HowItWorksStrip } from './components/HowItWorksStrip';
 import { Keypad } from './components/Keypad';
 import { LanguagePicker } from './components/LanguagePicker';
 import { MicErrorBanner } from './components/MicErrorBanner';
@@ -13,6 +14,8 @@ import {
   stepDialog,
   submitKeypadDigits,
 } from './core/dialog';
+import { detectIntent, detectSpokenLang } from './core/intent';
+import { extractDigits } from './core/numbers';
 import { formatHistoryItem, mapRecognitionError, STRINGS } from './core/strings';
 import type {
   DialogState,
@@ -124,6 +127,10 @@ export function App() {
     lang: Lang;
   } | null>(null);
   const [activeReceipt, setActiveReceipt] = useState<ReceiptInfo | null>(null);
+  const [engineTrace, setEngineTrace] = useState<{
+    intent: string;
+    digits: string;
+  }>({ intent: '—', digits: '' });
 
   const stopListeningRef = useRef<(() => void) | null>(null);
   const cancelSpeechRef = useRef<(() => void) | null>(null);
@@ -467,6 +474,17 @@ export function App() {
       setMicError((prev) => (prev === 'unsupported' ? prev : null));
       setUserSaid(cleaned);
       const current = stateRef.current;
+      const traceLang = detectSpokenLang(cleaned, current.lang);
+      const expectingYesNo =
+        current.step === 'confirm_consumer_number' ||
+        current.step === 'confirm_payment' ||
+        current.step === 'confirm_cert_id' ||
+        current.step === 'confirm_complaint_area' ||
+        current.step === 'anything_else';
+      setEngineTrace({
+        intent: detectIntent(cleaned, { expectingYesNo }),
+        digits: extractDigits(cleaned, traceLang),
+      });
       const result = stepDialog(current, cleaned, current.lang);
       applyResult(result);
     },
@@ -494,6 +512,7 @@ export function App() {
     setPendingSuccessReply(null);
     setActiveReceipt(null);
     setUserSaid('');
+    setEngineTrace({ intent: '—', digits: '' });
     setReply(greeting);
     setMicError(!isDemoMode && !isSpeechRecognitionSupported() ? 'unsupported' : null);
     speakReply(greeting, lang, true);
@@ -565,6 +584,7 @@ export function App() {
     setMicError((prev) => (prev === 'unsupported' ? prev : null));
     setUserSaid(digits);
     const current = stateRef.current;
+    setEngineTrace({ intent: 'keypad', digits: digits.replace(/\D/g, '') });
     const result = submitKeypadDigits(current, digits, current.lang);
     applyResult(result);
   };
@@ -720,6 +740,22 @@ export function App() {
             {userSaid}
           </p>
         </div>
+
+        {isDemoMode && (
+          <div className="engine-trace" data-testid="engine-trace" aria-live="off">
+            <span>
+              intent: <strong>{engineTrace.intent}</strong>
+            </span>
+            <span aria-hidden="true">•</span>
+            <span>
+              digits: <strong>{engineTrace.digits || '—'}</strong>
+            </span>
+            <span aria-hidden="true">•</span>
+            <span>
+              state: <strong>{dialogState.step}</strong>
+            </span>
+          </div>
+        )}
       </section>
 
       {dialogUI.billCard && !upiPendingReceipt && !activeReceipt && (
@@ -771,6 +807,10 @@ export function App() {
             {s.ui.demoSend}
           </button>
         </form>
+      )}
+
+      {isDemoMode && (
+        <HowItWorksStrip lang={activeLang} onSelectSample={processUtterance} />
       )}
 
       <section className="mic-dock">

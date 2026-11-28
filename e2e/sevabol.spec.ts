@@ -254,4 +254,32 @@ test.describe('SevaBol V2 E2E flows', () => {
     await expect(card).toContainText('SMS sent');
     await expect(page.getByTestId('history')).toContainText('Anna Nagar');
   });
+
+  test('(g) ?demo=1 shows how-it-works strip, sample chips, and live engine trace (hidden outside demo)', async ({
+    page,
+  }) => {
+    await installSpeechMock(page, { supported: false, speakDurationMs: 40 });
+    await page.addInitScript(() => {
+      window.localStorage.setItem('sevabol_lang_v1', 'en');
+    });
+
+    // Outside ?demo=1, demo-only strip and trace must not render
+    await page.goto('./');
+    await expect(page.getByTestId('how-it-works')).toHaveCount(0);
+    await expect(page.getByTestId('engine-trace')).toHaveCount(0);
+
+    // Inside ?demo=1, strip, 5 sample chips, and live engine trace work
+    await page.goto('./?demo=1');
+    await expect(page.getByTestId('how-it-works')).toBeVisible();
+    await expect(page.getByTestId('engine-trace')).toBeVisible();
+    const chips = page.getByTestId('sample-chip');
+    await expect(chips).toHaveCount(5);
+
+    // Click "Pay bill" chip ("Pay bill 041234567890")
+    await chips.nth(1).click();
+    await expect(page.getByTestId('reply')).toContainText('041 234 567 890');
+    await expect(page.getByTestId('engine-trace')).toContainText('bill_pay');
+    await expect(page.getByTestId('engine-trace')).toContainText('041234567890');
+    await expect(page.getByTestId('engine-trace')).toContainText('confirm_consumer_number');
+  });
 });

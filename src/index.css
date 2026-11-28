@@ -892,6 +892,95 @@ body {
   cursor: pointer;
 }
 
+/* Demo Engine Trace & How It Works Strip */
+.engine-trace {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: #0b1426;
+  color: var(--muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.78rem;
+}
+
+.engine-trace strong {
+  color: #6ee7b7;
+}
+
+.how-it-works {
+  padding: 12px 14px;
+  border-color: rgba(56, 189, 248, 0.4);
+  background: #0f1b33;
+}
+
+.how-title {
+  font-size: 0.78rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #7dd3fc;
+  margin-bottom: 8px;
+}
+
+.how-steps {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.how-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 9px;
+  border-radius: 8px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.how-arrow {
+  color: #7dd3fc;
+  font-weight: 800;
+}
+
+.how-samples-label {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+
+.sample-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.sample-chip {
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  color: var(--text);
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.sample-chip:hover {
+  border-color: var(--accent);
+}
+
 /* Form controls do not inherit font by default; keep Tamil/Hindi glyphs on buttons and inputs */
 button,
 input,
