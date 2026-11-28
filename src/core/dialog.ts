@@ -2,7 +2,7 @@ import consumersData from '../data/consumers.json';
 import certificatesData from '../data/certificates.json';
 import { detectIntent, detectSpokenLang } from './intent';
 import { extractDigits, formatDigitsInGroupsOfThree } from './numbers';
-import { STRINGS } from './strings';
+import { localizeName, STRINGS } from './strings';
 import type {
   CertificateRecord,
   ConsumerRecord,
@@ -332,14 +332,17 @@ export function stepDialog(
         );
       }
 
+      const displayName = localizeName(consumer, effectiveLang);
       const reply = isPaid
-        ? s.billStatusPaid(consumer.name, consumer.amount)
-        : s.billStatusUnpaid(consumer.name, consumer.amount, consumer.dueDate);
+        ? s.billStatusPaid(displayName, consumer.amount)
+        : s.billStatusUnpaid(displayName, consumer.amount, consumer.dueDate);
 
       const historyItem = {
         id: `bill-${consumer.consumerNumber}-${baseState.history.length + 1}`,
         type: 'bill_status' as const,
         name: consumer.name,
+        nameTa: consumer.nameTa,
+        nameHi: consumer.nameHi,
         amount: consumer.amount,
         paid: isPaid,
         timestamp: `#${baseState.history.length + 1}`,
@@ -416,6 +419,8 @@ export function stepDialog(
       const receiptCard = {
         consumerNumber: consumer.consumerNumber,
         name: consumer.name,
+        nameTa: consumer.nameTa,
+        nameHi: consumer.nameHi,
         amount: consumer.amount,
         transactionId: `UPI${consumer.consumerNumber.slice(-4)}${baseState.history.length + 1}`,
         date: 'Today',
@@ -425,6 +430,8 @@ export function stepDialog(
         id: `pay-${consumer.consumerNumber}-${baseState.history.length + 1}`,
         type: 'bill_pay' as const,
         name: consumer.name,
+        nameTa: consumer.nameTa,
+        nameHi: consumer.nameHi,
         amount: consumer.amount,
         paid: true,
         timestamp: `#${baseState.history.length + 1}`,

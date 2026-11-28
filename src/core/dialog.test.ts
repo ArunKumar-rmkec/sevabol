@@ -59,11 +59,13 @@ describe('dialog state machine — bill status flow', () => {
     const r3 = stepDialog(state, 'ஆமாம்', 'ta');
     state = r3.state;
     expect(state.step).toBe('confirm_payment');
+    expect(r3.reply).toContain('ரவி குமார்');
     expect(r3.reply).toContain('640');
     expect(r3.reply).toContain('5 டிசம்பர்');
     expect(r3.reply).not.toContain('December');
     expect(r3.reply).toContain('UPI');
     expect(r3.ui.billCard?.name).toBe('Ravi Kumar');
+    expect(r3.ui.billCard?.nameTa).toBe('ரவி குமார்');
   });
 
   it('completes bill status in Hindi Devanagari with Hindi number words', () => {
@@ -85,11 +87,13 @@ describe('dialog state machine — bill status flow', () => {
     const r3 = stepDialog(state, 'हाँ', 'hi');
     state = r3.state;
     expect(state.step).toBe('confirm_payment');
+    expect(r3.reply).toContain('रवि कुमार');
     expect(r3.reply).toContain('640');
     expect(r3.reply).toContain('5 दिसंबर');
     expect(r3.reply).not.toContain('December');
     expect(r3.reply).toContain('UPI');
     expect(r3.ui.billCard?.amount).toBe(640);
+    expect(r3.ui.billCard?.nameHi).toBe('रवि कुमार');
   });
 
   it('re-asks only the number when user says no to read-back', () => {
@@ -389,8 +393,13 @@ describe('localization helpers — dates, certificates, and structured history',
     const certItem = finalState.history.find((h) => h.type === 'certificate_status')!;
 
     expect(formatHistoryItem(billItem, 'ta')).toContain('கட்டப்பட்டது');
+    expect(formatHistoryItem(billItem, 'ta')).toContain('ரவி குமார்');
     expect(formatHistoryItem(billItem, 'hi')).toContain('जमा हो चुका');
+    expect(formatHistoryItem(billItem, 'hi')).toContain('रवि कुमार');
     expect(formatHistoryItem(billItem, 'en')).toContain('Paid');
+    expect(formatHistoryItem(billItem, 'en')).toContain('Ravi Kumar');
+    expect(paidRes.ui.receiptCard?.nameTa).toBe('ரவி குமார்');
+    expect(paidRes.ui.receiptCard?.nameHi).toBe('रवि कुमार');
 
     expect(formatHistoryItem(certItem, 'ta')).toContain('சாதிச் சான்றிதழ்');
     expect(formatHistoryItem(certItem, 'hi')).toContain('जाति प्रमाणपत्र');

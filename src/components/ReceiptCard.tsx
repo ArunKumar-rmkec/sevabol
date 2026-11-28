@@ -1,5 +1,5 @@
 import { formatDigitsInGroupsOfThree } from '../core/numbers';
-import { localizeDate, STRINGS } from '../core/strings';
+import { localizeDate, localizeName, STRINGS } from '../core/strings';
 import type { Lang, ReceiptInfo } from '../core/types';
 
 interface ReceiptCardProps {
@@ -29,7 +29,7 @@ export function ReceiptCard({ receipt, lang }: ReceiptCardProps) {
       </div>
 
       <div className="receipt-amount">₹{receipt.amount}</div>
-      <div className="bill-name">{receipt.name}</div>
+      <div className="bill-name">{localizeName(receipt, lang)}</div>
 
       <div className="bill-metrics">
         <div>

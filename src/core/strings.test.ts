@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { mapRecognitionError, MIC_ERROR_CODES, STRINGS } from './strings';
-import type { Lang } from './types';
+import consumersData from '../data/consumers.json';
+import certificatesData from '../data/certificates.json';
+import {
+  formatHistoryItem,
+  localizeApplicantName,
+  localizeName,
+  mapRecognitionError,
+  MIC_ERROR_CODES,
+  STRINGS,
+} from './strings';
+import type { CertificateRecord, ConsumerRecord, Lang } from './types';
 
 describe('mic error mapping and localization', () => {
   it('maps every Web Speech recognition error to a canonical MicErrorCode', () => {
@@ -33,5 +42,37 @@ describe('mic error mapping and localization', () => {
     expect(STRINGS.ta.micErrors.unsupported.message).toContain('Chrome');
     expect(STRINGS.hi.micErrors.unsupported.message).toContain('Chrome');
     expect(STRINGS.en.micErrors.network.message.toLowerCase()).toContain('internet');
+  });
+});
+
+describe('localized consumer and applicant names', () => {
+  it('provides nameTa and nameHi for every consumer and applicant, with English fallback', () => {
+    const consumers = consumersData as ConsumerRecord[];
+    const certs = certificatesData as CertificateRecord[];
+
+    for (const c of consumers) {
+      expect(c.nameTa?.trim().length).toBeGreaterThan(0);
+      expect(c.nameHi?.trim().length).toBeGreaterThan(0);
+      expect(localizeName(c, 'ta')).toBe(c.nameTa);
+      expect(localizeName(c, 'hi')).toBe(c.nameHi);
+      expect(localizeName(c, 'en')).toBe(c.name);
+    }
+
+    for (const cert of certs) {
+      expect(cert.applicantNameTa?.trim().length).toBeGreaterThan(0);
+      expect(cert.applicantNameHi?.trim().length).toBeGreaterThan(0);
+      expect(localizeApplicantName(cert, 'ta')).toBe(cert.applicantNameTa);
+      expect(localizeApplicantName(cert, 'hi')).toBe(cert.applicantNameHi);
+      expect(localizeApplicantName(cert, 'en')).toBe(cert.applicantName);
+    }
+
+    expect(localizeName({ name: 'Fallback User' }, 'ta')).toBe('Fallback User');
+    expect(localizeName({ name: 'Fallback User' }, 'hi')).toBe('Fallback User');
+    expect(
+      formatHistoryItem(
+        { id: '1', type: 'bill_pay', timestamp: '#1', name: 'Old Entry', amount: 100, paid: true },
+        'ta',
+      ),
+    ).toContain('Old Entry');
   });
 });

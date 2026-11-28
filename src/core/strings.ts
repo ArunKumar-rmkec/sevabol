@@ -180,6 +180,26 @@ export function localizeCertificate(
   };
 }
 
+export function localizeName(
+  record: { name?: string; nameTa?: string; nameHi?: string },
+  lang: Lang,
+): string {
+  if (lang === 'ta') return record.nameTa || record.name || '';
+  if (lang === 'hi') return record.nameHi || record.name || '';
+  return record.name || '';
+}
+
+export function localizeApplicantName(cert: CertificateRecord, lang: Lang): string {
+  return localizeName(
+    {
+      name: cert.applicantName,
+      nameTa: cert.applicantNameTa,
+      nameHi: cert.applicantNameHi,
+    },
+    lang,
+  );
+}
+
 export function formatHistoryItem(item: HistoryItem, lang: Lang): string {
   if (
     (item.type === 'bill_status' || item.type === 'bill_pay') &&
@@ -189,7 +209,8 @@ export function formatHistoryItem(item: HistoryItem, lang: Lang): string {
     const statusLabel = item.paid
       ? STRINGS[lang].ui.paidLabel
       : STRINGS[lang].ui.unpaidLabel;
-    return `${item.name} • ₹${item.amount} (${statusLabel})`;
+    const displayName = localizeName(item, lang);
+    return `${displayName} • ₹${item.amount} (${statusLabel})`;
   }
   if (item.type === 'certificate_status' && item.certificateType && item.certStatus) {
     const certLabel = localizeCertificateType(item.certificateType, lang);

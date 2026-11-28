@@ -1,5 +1,6 @@
 import {
   CERT_STATUS_BADGE,
+  localizeApplicantName,
   localizeCertificate,
   STRINGS,
 } from '../core/strings';
@@ -40,7 +41,7 @@ export function CertificateCard({ cert, lang }: CertificateCardProps) {
       </div>
 
       <div className="bill-name">{localized.certificateType}</div>
-      <div className="cert-applicant">{cert.applicantName}</div>
+      <div className="cert-applicant">{localizeApplicantName(cert, lang)}</div>
 
       <div className="bill-metrics">
         <div>

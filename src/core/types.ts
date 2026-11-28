@@ -27,6 +27,8 @@ export type DialogStep =
 export interface ConsumerRecord {
   consumerNumber: string;
   name: string;
+  nameTa?: string;
+  nameHi?: string;
   amount: number;
   dueDate: string;
   paid: boolean;
@@ -41,6 +43,8 @@ export interface CertificateRecord {
   applicationNumber: string;
   mobile: string;
   applicantName: string;
+  applicantNameTa?: string;
+  applicantNameHi?: string;
   certificateType: string;
   status: 'approved' | 'pending' | 'ready';
   statusDetail: string;
@@ -52,6 +56,8 @@ export interface HistoryItem {
   type: 'bill_status' | 'bill_pay' | 'certificate_status';
   timestamp: string;
   name?: string;
+  nameTa?: string;
+  nameHi?: string;
   amount?: number;
   paid?: boolean;
   certificateType?: string;
@@ -62,6 +68,8 @@ export interface HistoryItem {
 export interface ReceiptInfo {
   consumerNumber: string;
   name: string;
+  nameTa?: string;
+  nameHi?: string;
   amount: number;
   transactionId: string;
   date: string;
