@@ -1,0 +1,30 @@
+{
+  "name": "SevaBol",
+  "short_name": "SevaBol",
+  "description": "Voice-first public services in Tamil, Hindi, and English",
+  "start_url": "/sevabol/",
+  "scope": "/sevabol/",
+  "display": "standalone",
+  "theme_color": "#080f1e",
+  "background_color": "#080f1e",
+  "icons": [
+    {
+      "src": "/sevabol/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/sevabol/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/sevabol/icons/icon-512-maskable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
