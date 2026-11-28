@@ -38,6 +38,8 @@ describe('mic error mapping and localization', () => {
     }
 
     expect(STRINGS.en.micErrors.denied.message.toLowerCase()).toContain('lock');
+    expect(STRINGS.ta.micErrors.denied.message.toLowerCase()).not.toContain('lock');
+    expect(STRINGS.ta.micErrors.denied.speech.toLowerCase()).not.toContain('lock');
     expect(STRINGS.en.micErrors.unsupported.message).toContain('Chrome');
     expect(STRINGS.ta.micErrors.unsupported.message).toContain('Chrome');
     expect(STRINGS.hi.micErrors.unsupported.message).toContain('Chrome');
