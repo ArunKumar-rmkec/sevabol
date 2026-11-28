@@ -2,26 +2,30 @@
 
 Voice-first public services prototype for the **India Runs on Voice** hackathon (Scaler × Wispr Flow, Round 2).
 
-SevaBol helps residents in Tamil Nadu with low or mother-tongue-only literacy—daily-wage workers, farmers, elderly pensioners, and homemakers—check and pay TANGEDCO electricity bills and check e-Sevai government certificate status **just by speaking** in **Tamil (தமிழ்)**, **Hindi (हिन्दी)**, **English**, or **Tanglish / Hinglish** code-mixed speech.
+SevaBol helps residents in Tamil Nadu with low or mother-tongue-only literacy—daily-wage workers, farmers, elderly pensioners, and homemakers—check and pay TANGEDCO electricity bills, check e-Sevai government certificate status, and report power cuts **just by speaking** in **Tamil (தமிழ்)**, **Hindi (हिन्दी)**, **English**, or **Tanglish / Hinglish** code-mixed speech.
 
 ---
 
 ## Key Features
 
 - **Zero API keys, zero backend, zero login (no keys needed)**: Runs 100% client-side in the browser with custom intent detection, multilingual number extraction, and a deterministic dialog state machine (no LLM calls).
-- **Voice-first language choice**: On first launch (when no language is saved in `localStorage`), speaks a short multilingual prompt (`தமிழ், ஹிந்தி, அல்லது English - சொல்லுங்கள்`) and listens to pick Tamil, Hindi, or English by voice (or by tapping one of the three buttons, or typing in `?demo=1`). Returning users skip the picker and can switch languages anytime from the top bar.
+- **Voice-first language choice**: On first launch (when no language is saved in `localStorage`), speaks a short multilingual prompt (`தமிழ், ஹிந்தி, அல்லது English - சொல்லுங்கள்`) and runs recognition in the saved or device locale (`ta-IN`/`hi-IN`/`en-IN`, rotating on re-prompt) to pick Tamil, Hindi, or English by voice (or by tapping one of the three buttons, or typing in `?demo=1`). Returning users skip the picker and can switch languages anytime from the top bar.
 - **Hands-free listening mode**: Automatically plays a short WebAudio beep (~150ms) and starts listening after SevaBol finishes asking a question (with a reading-delay fallback when TTS voices or `onend` are unavailable), stops auto-listening on terminal replies or after 2 consecutive silent/`no-speech` rounds, and includes a persisted **Hands-free** toggle plus tap-to-talk / interrupt support.
-- **Localized names & replies**: Consumer and certificate applicant names render in Tamil script (`nameTa`), Devanagari (`nameHi`), or English across spoken replies, Bill/Receipt/Certificate cards, and activity history.
+- **Localized names & replies**: Consumer and certificate applicant names render in Tamil script (`nameTa`), Devanagari (`nameHi`), or English across spoken replies, Bill/Receipt/Certificate/Complaint cards, and activity history.
 - **End-to-end voice flows**:
-  1. **Electricity Bill Status**: Speaks 12-digit consumer number (in words, digits, double/triple, or mixed) -> reads back in groups of 3 to confirm -> speaks bill amount, due date, and paid/unpaid status.
+  1. **Electricity Bill Status**: Speaks 12-digit consumer number (in words, spaced/hyphenated/comma/dot-separated digits, Tamil/Devanagari numerals, Tamil/Hindi/English `double`/`triple`, context-aware `oh`/`o`/`ஓ`/`ओ`) -> reads back in groups of 3 to confirm (supports partial corrections like *"last four digits are 7 8 9 0"* / *"first three..."* in ta/hi/en) -> speaks bill amount, due date, and paid/unpaid status.
   2. **UPI Bill Payment**: For unpaid bills, asks *"Shall I pay it with UPI?"* -> pays **only** on a clear spoken yes -> shows mock UPI screen (`~1.5s` auto-complete or instant **Confirm UPI Pay** button) -> shows SMS receipt card. *"No"* or 8s silence cancels safely.
   3. **Certificate Status**: Accepts 8-digit application number or 10-digit Aadhaar-linked mobile -> reads back to confirm -> speaks status in one concise sentence -> shows certificate card.
+  4. **Power Cut Complaint**: Understands power-cut reports (*"power cut"*, *"current illa"*, *"கரண்ட் கட்"*, *"மின்தடை"*, *"बिजली गई"*, *"light gayi"*, *"शिकायत"*, etc.) -> asks & confirms area/locality (matching Anna Nagar, T. Nagar, Adyar, Madurai, Coimbatore in ta/hi/en or accepting free-text locality) -> generates a deterministic ticket (`TN-PC-XXXXX`), reads it back in digit groups, and renders `data-testid="complaint-card"` with Registered status, estimated restoration, SMS sent, and localized history.
+- **Accessibility & high-contrast UI**:
+  - Persisted **`A+` large-text toggle** (`data-testid="large-text-toggle"`) scaling caption and button text by ~1.3×.
+  - Verified WCAG AA colour contrast (`npm run test:a11y` via `scripts/check-contrast.mjs`), `aria-live="polite"` reply captions, `role="status"` listening state, `role="alert"` error banners, localized `aria-label`s on every button/icon control, `aria-pressed` on toggles/mic, and high-contrast keyboard focus rings.
 - **Robust mic error handling & fallbacks**:
   - Maps speech recognition errors (`not-allowed`, `no-speech`, `audio-capture`, `network`, `aborted`, `not-supported`) to clear icon-led banners (`data-testid="mic-error"`) in Tamil, Hindi, and English with spoken alerts, lock-icon/retry guidance, Chrome recommendation for unsupported browsers, and automatic text-input + numeric keypad fallbacks.
   - Large high-contrast captions for both user speech and SevaBol replies, plus a replay-speaker button.
   - 8-second silence detection (repeats question once, or cancels payment confirmation).
   - Big numeric keypad appears automatically after 2 failed spoken number attempts (or during digit entry when mic fails).
-- **Installable offline-capable PWA**: Includes web app manifest (`/sevabol/manifest.webmanifest`), generated PNG icons (`192`, `512`, and maskable `512`), and a production service worker (`public/sw.js`) that precaches the app shell and hashed build assets so offline reloads still open the app.
+- **Installable offline-capable PWA**: Includes web app manifest (`/sevabol/manifest.webmanifest`), generated PNG icons (`192`, `512`, and maskable `512`), and a production service worker (`public/sw.js`) that precaches only the app shell + main JS/CSS bundles and runtime-caches same-origin fonts (cache-first) so offline reloads still open the app.
 - **Persistent Activity History**: Completed tasks are saved in `localStorage` and shown below the mic dock.
 
 ---
@@ -43,15 +47,19 @@ Append `?demo=1` to the URL:
 http://localhost:5173/sevabol/?demo=1
 ```
 
-This adds a text input bar (`data-testid="demo-input"` + `data-testid="demo-send"`, Enter key supported) on both the language picker and main screen that feeds typed Tamil, Hindi, Tanglish, Hinglish, or English utterances directly into the **exact same** language-detection, intent/number, and dialog pipeline as live speech recognition.
+This adds:
+- A text input bar (`data-testid="demo-input"` + `data-testid="demo-send"`, Enter key supported) on both the language picker and main screen that feeds typed Tamil, Hindi, Tanglish, Hinglish, or English utterances directly into the **exact same** language-detection, intent/number, and dialog pipeline as live speech recognition.
+- A compact **"How SevaBol Works"** strip (`data-testid="how-it-works"`) with 3 steps (`Voice / Text` → `Intent & Number Engine` → `Spoken Reply`) and clickable sample phrase chips (`data-testid="sample-chip"`) per language.
+- A live **Engine Trace** line (`data-testid="engine-trace"`) below the captions showing the detected intent, extracted digits, and current dialog state from the pure core functions.
 
 On the mock UPI payment screen (`data-testid="upi-screen"`), payment auto-completes after **~1.5 seconds**, or you can click **`Confirm UPI Pay`** (`data-testid="upi-confirm"`) to complete immediately.
 
-### Build & Unit Tests
+### Build, Unit Tests & Accessibility Check
 
 ```bash
 npm run build
 npx vitest run
+npm run test:a11y
 ```
 
 ### End-to-End Tests (Playwright)
@@ -80,13 +88,14 @@ npm run test:e2e
 | Module | Responsibility |
 | --- | --- |
 | [`src/core/langDetect.ts`](src/core/langDetect.ts) | Pure multilingual language-choice detector for Tamil, Hindi, and English across Tamil/Devanagari/Latin scripts |
-| [`src/core/intent.ts`](src/core/intent.ts) | Multilingual keyword/phrase intent detector (`bill_status`, `bill_pay`, `certificate_status`, `yes`, `no`, `unknown`) + script/code-mix language detector (`detectSpokenLang`) |
-| [`src/core/numbers.ts`](src/core/numbers.ts) | Extracts digits from Tamil script (`ஒன்று`/`ஒண்ணு`…), Tanglish (`onnu`/`rendu`…), Hindi Devanagari (`एक`/`दो`…), Hinglish (`ek`/`do`/`teen`…), English (`double`/`triple`, tens), native Unicode digits (`௦-௯`, `०-९`), and mixed utterances; formats digits in groups of 3 |
+| [`src/core/intent.ts`](src/core/intent.ts) | Multilingual keyword/phrase intent detector (`bill_status`, `bill_pay`, `certificate_status`, `complaint`, `yes`, `no`, `unknown`) + script/code-mix language detector (`detectSpokenLang`) |
+| [`src/core/complaint.ts`](src/core/complaint.ts) | Multilingual locality matcher (Anna Nagar, T. Nagar, Adyar, Madurai, Coimbatore + free-text fallback) and deterministic `TN-PC-XXXXX` complaint ticket generator |
+| [`src/core/numbers.ts`](src/core/numbers.ts) | Extracts digits from Tamil/Hindi/English number words, Tanglish/Hinglish, Tamil/Hindi `double`/`triple`, context-aware `oh`/`o`/`ஓ`/`ओ`, native Unicode digits (`௦-௯`, `०-९`), spaced/punctuated digits, and parses partial digit corrections (`last four`/`first three`) |
 | [`src/core/dialog.ts`](src/core/dialog.ts) | Pure deterministic state machine `(state, utterance, lang) -> { state, reply, ui, expectsAnswer }`, plus 8s silence handling and keypad submission |
-| [`src/core/strings.ts`](src/core/strings.ts) | Concise localized prompts, confirmations, mic error mappings/copy, name/date/certificate localizers, and UI labels in `ta`, `hi`, and `en` |
+| [`src/core/strings.ts`](src/core/strings.ts) | Concise localized prompts, confirmations, mic error mappings/copy, name/date/certificate/complaint localizers, and UI labels in `ta`, `hi`, and `en` |
 | [`src/speech/`](src/speech/stt.ts) | Thin wrappers over `SpeechRecognition` (`stt.ts`), `speechSynthesis` with reading-delay fallback (`tts.ts`), and WebAudio listen beep (`audio.ts`) |
 | [`src/data/`](src/data/consumers.json) | Mock JSON datasets with localized Tamil and Hindi names (pending official TANGEDCO / e-Sevai API integration) |
-| [`scripts/`](scripts/generate-icons.mjs) | Dependency-free PNG icon generator (`generate-icons.mjs`) and post-build SW precache injector (`inject-sw-assets.mjs`) |
+| [`scripts/`](scripts/generate-icons.mjs) | Dependency-free PNG icon generator (`generate-icons.mjs`), post-build SW precache injector (`inject-sw-assets.mjs`), and WCAG AA contrast checker (`check-contrast.mjs`) |
 | [`e2e/`](e2e/sevabol.spec.ts) | Playwright specs with scriptable `SpeechRecognition` and `speechSynthesis` mocks plus PWA offline reload checks |
 
 ---
