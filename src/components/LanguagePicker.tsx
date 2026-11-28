@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { detectLanguageChoice } from '../core/langDetect';
+import {
+  bcp47ToLang,
+  detectLanguageChoice,
+  resolvePickerRecognitionBcp47,
+  rotatePickerRecognitionBcp47,
+} from '../core/langDetect';
 import { mapRecognitionError } from '../core/strings';
 import type { Lang, MicErrorCode } from '../core/types';
 import { playListenBeep } from '../speech/audio';
@@ -160,9 +165,22 @@ export function LanguagePicker({ isDemoMode, handsFree, onSelect }: LanguagePick
 
             silenceTimerRef.current = window.setTimeout(retryOrLeave, PICKER_SILENCE_MS);
 
+            let savedLang: string | null = null;
+            try {
+              savedLang = window.localStorage.getItem('sevabol_lang_v1');
+            } catch {
+              savedLang = null;
+            }
+            const navLang = typeof navigator !== 'undefined' ? navigator.language : null;
+            const initialBcp47 = resolvePickerRecognitionBcp47(savedLang, navLang);
+            const activeBcp47 =
+              attemptRef.current === 0
+                ? initialBcp47
+                : rotatePickerRecognitionBcp47(initialBcp47);
+
             stopListenRef.current = startListening({
-              lang: 'en',
-              bcp47: 'en-IN',
+              lang: bcp47ToLang(activeBcp47),
+              bcp47: activeBcp47,
               onInterim: (interim) => {
                 if (!disposedRef.current) setHeardText(interim);
               },

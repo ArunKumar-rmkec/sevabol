@@ -58,6 +58,33 @@ test.describe('SevaBol V2 E2E flows', () => {
     expect(savedLang).toBe('ta');
   });
 
+  test('(b2) language picker uses navigator/saved language and rotates on re-prompt', async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'language', {
+        configurable: true,
+        get: () => 'hi-IN',
+      });
+    });
+    await installSpeechMock(page, {
+      speakDurationMs: 60,
+      script: [
+        { type: 'error', error: 'no-speech', delayMs: 20 },
+        { type: 'result', transcript: 'tamizh', delayMs: 30 },
+      ],
+    });
+
+    await page.goto('./');
+
+    await expect(page.getByTestId('reply')).toContainText('வணக்கம்!');
+    const startedLangs = await page.evaluate(
+      () => (window as unknown as { __mockSpeech: { startedLangs: string[] } }).__mockSpeech.startedLangs,
+    );
+    expect(startedLangs[0]).toBe('hi-IN');
+    expect(startedLangs[1]).toBe('en-IN');
+  });
+
   test('(c) keypad fallback: 3 garbage utterances trigger keypad, then keypad digits continue flow', async ({
     page,
   }) => {
