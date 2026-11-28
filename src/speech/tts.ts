@@ -50,7 +50,19 @@ export function subscribeVoicesChanged(cb: () => void): () => void {
 
 export function stopSpeaking(): void {
   if (!isSpeechSynthesisSupported()) return;
-  window.speechSynthesis.cancel();
+  try {
+    window.speechSynthesis.cancel();
+  } catch {
+    // Ignore cancel errors in mocked/restricted environments
+  }
+}
+
+/**
+ * Reading delay (~1.5s + 60ms per char, capped at 6s) used when no TTS voice exists
+ * or when speechSynthesis never fires `onend`.
+ */
+export function computeReadingDelayMs(text: string): number {
+  return Math.min(6000, 1500 + text.trim().length * 60);
 }
 
 export function speakText(
@@ -87,4 +99,86 @@ export function speakText(
     callbacks?.onEnd?.();
     return false;
   }
+}
+
+/**
+ * Speaks `text` in `lang` and invokes `onDone` when speaking ends, OR after a reading
+ * delay (~1.5s + 60ms/char, capped at 6s) if no voice exists or `onend` never fires.
+ * Returns a cancel function that aborts speech and suppresses `onDone`.
+ */
+export function speakForReply(
+  text: string,
+  lang: Lang,
+  callbacks?: { onStart?: () => void; onDone?: () => void },
+): () => void {
+  const trimmed = text.trim();
+  if (!trimmed) {
+    callbacks?.onDone?.();
+    return () => {};
+  }
+
+  let settled = false;
+  let fallbackTimer: number | null = null;
+  const readingDelay = computeReadingDelayMs(trimmed);
+
+  const clearFallback = () => {
+    if (fallbackTimer !== null) {
+      window.clearTimeout(fallbackTimer);
+      fallbackTimer = null;
+    }
+  };
+
+  const finish = () => {
+    if (settled) return;
+    settled = true;
+    clearFallback();
+    callbacks?.onDone?.();
+  };
+
+  const cancel = () => {
+    if (settled) return;
+    settled = true;
+    clearFallback();
+    stopSpeaking();
+  };
+
+  const voices = getVoices();
+  const matchedVoice = findVoiceForLang(lang);
+  const canUseTts =
+    isSpeechSynthesisSupported() && (voices.length === 0 || matchedVoice !== null);
+
+  if (!canUseTts) {
+    fallbackTimer = window.setTimeout(finish, readingDelay);
+    return cancel;
+  }
+
+  try {
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(trimmed);
+    utterance.lang = STRINGS[lang].bcp47;
+    if (matchedVoice) {
+      utterance.voice = matchedVoice;
+    }
+    utterance.rate = 0.95;
+    utterance.onstart = () => {
+      if (!settled) callbacks?.onStart?.();
+    };
+    utterance.onend = finish;
+    utterance.onerror = finish;
+
+    // Signal speaking immediately so UI/tap-to-interrupt works even if `onstart` is delayed/silent
+    callbacks?.onStart?.();
+
+    fallbackTimer = window.setTimeout(() => {
+      stopSpeaking();
+      finish();
+    }, readingDelay);
+
+    window.speechSynthesis.speak(utterance);
+  } catch {
+    clearFallback();
+    fallbackTimer = window.setTimeout(finish, readingDelay);
+  }
+
+  return cancel;
 }

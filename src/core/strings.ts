@@ -55,6 +55,10 @@ export interface LanguageStrings {
     appNumberLabel: string;
     mobileLabel: string;
     clearHistory: string;
+    handsFreeLabel: string;
+    handsFreeOn: string;
+    handsFreeOff: string;
+    speaking: string;
   };
 }
 
@@ -228,6 +232,10 @@ export const STRINGS: Record<Lang, LanguageStrings> = {
       appNumberLabel: 'Application No',
       mobileLabel: 'Mobile',
       clearHistory: 'Clear',
+      handsFreeLabel: 'Hands-free',
+      handsFreeOn: 'Hands-free on',
+      handsFreeOff: 'Hands-free off',
+      speaking: 'Speaking…',
     },
   },
   ta: {
@@ -302,6 +310,10 @@ export const STRINGS: Record<Lang, LanguageStrings> = {
       appNumberLabel: 'விண்ணப்ப எண்',
       mobileLabel: 'மொபைல்',
       clearHistory: 'அழி',
+      handsFreeLabel: 'தானியங்கி',
+      handsFreeOn: 'தானியங்கி: இயக்கம்',
+      handsFreeOff: 'தானியங்கி: நிறுத்தம்',
+      speaking: 'பேசுகிறேன்…',
     },
   },
   hi: {
@@ -376,6 +388,10 @@ export const STRINGS: Record<Lang, LanguageStrings> = {
       appNumberLabel: 'आवेदन संख्या',
       mobileLabel: 'मोबाइल',
       clearHistory: 'साफ़ करें',
+      handsFreeLabel: 'हैंड्स-फ़्री',
+      handsFreeOn: 'हैंड्स-फ़्री चालू',
+      handsFreeOff: 'हैंड्स-फ़्री बंद',
+      speaking: 'बोल रहा हूँ…',
     },
   },
 };

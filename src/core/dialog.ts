@@ -33,6 +33,7 @@ function withReply(
   nextState: DialogState,
   reply: string,
   ui: DialogUI = EMPTY_UI,
+  expectsAnswer = true,
 ): DialogResult {
   return {
     state: {
@@ -42,6 +43,7 @@ function withReply(
     },
     reply,
     ui,
+    expectsAnswer,
   };
 }
 
@@ -205,6 +207,8 @@ export function stepDialog(
             attempts: 0,
           },
           s.goodbye,
+          EMPTY_UI,
+          false,
         );
       }
       if (intent === 'yes') {
@@ -621,6 +625,7 @@ export function handleSilence(state: DialogState, lang: Lang): DialogResult {
       },
       reply: state.lastPrompt,
       ui: EMPTY_UI,
+      expectsAnswer: true,
     };
   }
 
@@ -631,6 +636,7 @@ export function handleSilence(state: DialogState, lang: Lang): DialogResult {
     },
     reply: '',
     ui: EMPTY_UI,
+    expectsAnswer: false,
   };
 }
 

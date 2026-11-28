@@ -86,4 +86,5 @@ export interface DialogResult {
   state: DialogState;
   reply: string;
   ui: DialogUI;
+  expectsAnswer?: boolean;
 }

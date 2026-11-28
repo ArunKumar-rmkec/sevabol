@@ -305,6 +305,7 @@ describe('dialog state machine — bill pay & certificate status & rules', () =>
 
     const s2 = handleSilence(s1.state, 'en');
     expect(s2.reply).toBe('');
+    expect(s2.expectsAnswer).toBe(false);
 
     // Silence in confirm_payment cancels immediately
     let payState = createInitialState('en');
@@ -315,6 +316,19 @@ describe('dialog state machine — bill pay & certificate status & rules', () =>
     const sCancel = handleSilence(payState, 'en');
     expect(sCancel.state.step).toBe('anything_else');
     expect(sCancel.reply).toContain('cancelled');
+    expect(sCancel.expectsAnswer).toBe(true);
+  });
+
+  it('marks goodbye as terminal (expectsAnswer=false) and "Anything else?" as expecting an answer', () => {
+    let state = createInitialState('en');
+    state = stepDialog(state, 'check bill 059876543210', 'en').state;
+    const paidStatus = stepDialog(state, 'yes', 'en');
+    expect(paidStatus.reply).toContain('Anything else?');
+    expect(paidStatus.expectsAnswer).toBe(true);
+
+    const bye = stepDialog(paidStatus.state, 'no', 'en');
+    expect(bye.state.step).toBe('greeting');
+    expect(bye.expectsAnswer).toBe(false);
   });
 
   it('keeps dialog replies concise (under 15 words)', () => {

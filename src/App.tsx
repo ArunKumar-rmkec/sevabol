@@ -13,10 +13,11 @@ import {
 } from './core/dialog';
 import { formatHistoryItem, STRINGS } from './core/strings';
 import type { DialogState, DialogUI, HistoryItem, Lang, ReceiptInfo } from './core/types';
+import { playListenBeep } from './speech/audio';
 import { isSpeechRecognitionSupported, startListening } from './speech/stt';
 import {
   isVoiceAvailableForLang,
-  speakText,
+  speakForReply,
   stopSpeaking,
   subscribeVoicesChanged,
 } from './speech/tts';
@@ -24,6 +25,7 @@ import {
 const SILENCE_TIMEOUT_MS = 8000;
 const HISTORY_STORAGE_KEY = 'sevabol_history_v1';
 const PAID_STORAGE_KEY = 'sevabol_paid_v1';
+const HANDS_FREE_STORAGE_KEY = 'sevabol_hands_free_v1';
 
 function loadStoredArray<T>(key: string): T[] {
   if (typeof window === 'undefined') return [];
@@ -46,6 +48,17 @@ function saveStoredArray<T>(key: string, value: T[]): void {
   }
 }
 
+function loadHandsFree(): boolean {
+  if (typeof window === 'undefined') return true;
+  try {
+    const raw = window.localStorage.getItem(HANDS_FREE_STORAGE_KEY);
+    if (raw === 'false') return false;
+    return true;
+  } catch {
+    return true;
+  }
+}
+
 export function App() {
   const isDemoMode = useMemo(() => {
     if (typeof window === 'undefined') return false;
@@ -53,6 +66,7 @@ export function App() {
   }, []);
 
   const [selectedLang, setSelectedLang] = useState<Lang | null>(null);
+  const [handsFree, setHandsFree] = useState<boolean>(() => loadHandsFree());
   const [dialogState, setDialogState] = useState<DialogState>(() => ({
     ...createInitialState('en'),
     history: loadStoredArray<HistoryItem>(HISTORY_STORAGE_KEY),
@@ -74,12 +88,26 @@ export function App() {
   const [activeReceipt, setActiveReceipt] = useState<ReceiptInfo | null>(null);
 
   const stopListeningRef = useRef<(() => void) | null>(null);
+  const cancelSpeechRef = useRef<(() => void) | null>(null);
+  const cancelBeepRef = useRef<(() => void) | null>(null);
   const silenceTimerRef = useRef<number | null>(null);
+  const isSpeakingRef = useRef(false);
+  const isListeningRef = useRef(false);
+  const consecutiveSilenceRef = useRef(0);
+  const expectsAnswerRef = useRef(true);
+
   const stateRef = useRef(dialogState);
   stateRef.current = dialogState;
+  const handsFreeRef = useRef(handsFree);
+  handsFreeRef.current = handsFree;
+  const upiPendingRef = useRef(upiPendingReceipt);
+  upiPendingRef.current = upiPendingReceipt;
 
   const activeLang: Lang = selectedLang ?? dialogState.lang;
-  const sttSupported = useMemo(() => isSpeechRecognitionSupported(), []);
+  const activeLangRef = useRef(activeLang);
+  activeLangRef.current = activeLang;
+
+  const sttSupported = isSpeechRecognitionSupported();
 
   useEffect(() => {
     saveStoredArray(HISTORY_STORAGE_KEY, dialogState.history);
@@ -88,6 +116,15 @@ export function App() {
   useEffect(() => {
     saveStoredArray(PAID_STORAGE_KEY, dialogState.paidConsumerNumbers);
   }, [dialogState.paidConsumerNumbers]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      window.localStorage.setItem(HANDS_FREE_STORAGE_KEY, String(handsFree));
+    } catch {
+      // Ignore storage errors
+    }
+  }, [handsFree]);
 
   useEffect(() => {
     const checkVoice = () => {
@@ -104,21 +141,186 @@ export function App() {
     }
   }, []);
 
+  const stopAllSpeechAndPending = useCallback(() => {
+    cancelBeepRef.current?.();
+    cancelBeepRef.current = null;
+    cancelSpeechRef.current?.();
+    cancelSpeechRef.current = null;
+    stopSpeaking();
+    isSpeakingRef.current = false;
+    setIsSpeaking(false);
+  }, []);
+
+  const stopActiveListening = useCallback(() => {
+    clearSilenceTimer();
+    cancelBeepRef.current?.();
+    cancelBeepRef.current = null;
+    stopListeningRef.current?.();
+    stopListeningRef.current = null;
+    isListeningRef.current = false;
+    setIsListening(false);
+  }, [clearSilenceTimer]);
+
   useEffect(() => {
     return () => {
       clearSilenceTimer();
-      stopListeningRef.current?.();
-      stopSpeaking();
+      stopActiveListening();
+      stopAllSpeechAndPending();
     };
-  }, [clearSilenceTimer]);
+  }, [clearSilenceTimer, stopActiveListening, stopAllSpeechAndPending]);
 
-  const speakReply = useCallback((text: string, lang: Lang) => {
-    if (!text) return;
-    speakText(text, lang, {
-      onStart: () => setIsSpeaking(true),
-      onEnd: () => setIsSpeaking(false),
-    });
+  const speakReplyRef = useRef<
+    (text: string, lang: Lang, expectsAnswer?: boolean) => void
+  >(() => {});
+  const processUtteranceRef = useRef<(utterance: string) => void>(() => {});
+
+  const handleSilentRound = useCallback(() => {
+    consecutiveSilenceRef.current += 1;
+    const current = stateRef.current;
+    const silenceResult = handleSilence(current, current.lang);
+    setDialogState(silenceResult.state);
+
+    if (consecutiveSilenceRef.current >= 2) {
+      // Stop auto-listening after 2 consecutive silent/no-speech rounds
+      expectsAnswerRef.current = false;
+      if (silenceResult.reply && silenceResult.state.step === 'anything_else') {
+        setReply(silenceResult.reply);
+      }
+      return;
+    }
+
+    if (silenceResult.reply) {
+      setReply(silenceResult.reply);
+      speakReplyRef.current(
+        silenceResult.reply,
+        silenceResult.state.lang,
+        silenceResult.expectsAnswer ?? true,
+      );
+    }
   }, []);
+
+  const beginListening = useCallback(
+    (options: { withBeep: boolean }) => {
+      if (isSpeakingRef.current || isListeningRef.current || stopListeningRef.current) {
+        return;
+      }
+
+      if (!isSpeechRecognitionSupported()) {
+        setMicError('not-supported');
+        return;
+      }
+
+      const startRecognitionNow = () => {
+        if (
+          isSpeakingRef.current ||
+          isListeningRef.current ||
+          stopListeningRef.current
+        ) {
+          return;
+        }
+        if (!isSpeechRecognitionSupported()) {
+          setMicError('not-supported');
+          return;
+        }
+
+        setMicError(null);
+        isListeningRef.current = true;
+        setIsListening(true);
+
+        clearSilenceTimer();
+        silenceTimerRef.current = window.setTimeout(() => {
+          stopActiveListening();
+          handleSilentRound();
+        }, SILENCE_TIMEOUT_MS);
+
+        stopListeningRef.current = startListening({
+          lang: activeLangRef.current,
+          onInterim: (interim) => {
+            setUserSaid(interim);
+          },
+          onResult: (finalText) => {
+            clearSilenceTimer();
+            isListeningRef.current = false;
+            setIsListening(false);
+            stopListeningRef.current = null;
+            consecutiveSilenceRef.current = 0;
+            processUtteranceRef.current(finalText);
+          },
+          onError: (code) => {
+            clearSilenceTimer();
+            isListeningRef.current = false;
+            setIsListening(false);
+            stopListeningRef.current = null;
+            if (code === 'no-speech' || code === 'aborted') {
+              handleSilentRound();
+            } else if (code === 'not-allowed' || code === 'not-supported') {
+              setMicError(code);
+            }
+          },
+          onEnd: () => {
+            clearSilenceTimer();
+            isListeningRef.current = false;
+            setIsListening(false);
+            stopListeningRef.current = null;
+          },
+        });
+      };
+
+      if (!options.withBeep) {
+        startRecognitionNow();
+        return;
+      }
+
+      let cancelled = false;
+      const beep = playListenBeep(150);
+      cancelBeepRef.current = () => {
+        cancelled = true;
+        beep.cancel();
+      };
+      void beep.promise.then(() => {
+        if (cancelled) return;
+        cancelBeepRef.current = null;
+        startRecognitionNow();
+      });
+    },
+    [clearSilenceTimer, handleSilentRound, stopActiveListening],
+  );
+
+  const speakReply = useCallback(
+    (text: string, lang: Lang, expectsAnswer = true) => {
+      if (!text) return;
+      stopAllSpeechAndPending();
+      stopActiveListening();
+      expectsAnswerRef.current = expectsAnswer;
+
+      cancelSpeechRef.current = speakForReply(text, lang, {
+        onStart: () => {
+          isSpeakingRef.current = true;
+          setIsSpeaking(true);
+        },
+        onDone: () => {
+          cancelSpeechRef.current = null;
+          isSpeakingRef.current = false;
+          setIsSpeaking(false);
+
+          if (
+            expectsAnswerRef.current &&
+            handsFreeRef.current &&
+            consecutiveSilenceRef.current < 2 &&
+            !upiPendingRef.current
+          ) {
+            if (!isSpeechRecognitionSupported() && isDemoMode) {
+              return;
+            }
+            beginListening({ withBeep: true });
+          }
+        },
+      });
+    },
+    [beginListening, isDemoMode, stopActiveListening, stopAllSpeechAndPending],
+  );
+
+  speakReplyRef.current = speakReply;
 
   const applyResult = useCallback(
     (result: ReturnType<typeof stepDialog>) => {
@@ -127,6 +329,8 @@ export function App() {
       setSelectedLang(result.state.lang);
 
       if (result.ui.showUpiModal && result.ui.receiptCard) {
+        stopAllSpeechAndPending();
+        stopActiveListening();
         setActiveReceipt(null);
         setUpiPendingReceipt(result.ui.receiptCard);
         setPendingSuccessReply({ text: result.reply, lang: result.state.lang });
@@ -140,19 +344,20 @@ export function App() {
 
       if (result.reply) {
         setReply(result.reply);
-        speakReply(result.reply, result.state.lang);
+        speakReply(result.reply, result.state.lang, result.expectsAnswer ?? true);
       }
     },
-    [speakReply],
+    [speakReply, stopActiveListening, stopAllSpeechAndPending],
   );
 
   const handleUpiComplete = useCallback(() => {
     if (!upiPendingReceipt) return;
+    upiPendingRef.current = null;
     setActiveReceipt(upiPendingReceipt);
     setUpiPendingReceipt(null);
     if (pendingSuccessReply) {
       setReply(pendingSuccessReply.text);
-      speakReply(pendingSuccessReply.text, pendingSuccessReply.lang);
+      speakReply(pendingSuccessReply.text, pendingSuccessReply.lang, true);
       setPendingSuccessReply(null);
     }
   }, [pendingSuccessReply, speakReply, upiPendingReceipt]);
@@ -161,18 +366,24 @@ export function App() {
     (utterance: string) => {
       const cleaned = utterance.trim();
       if (!cleaned) return;
-      clearSilenceTimer();
-      stopSpeaking();
+      stopActiveListening();
+      stopAllSpeechAndPending();
+      consecutiveSilenceRef.current = 0;
       setMicError(null);
       setUserSaid(cleaned);
       const current = stateRef.current;
       const result = stepDialog(current, cleaned, current.lang);
       applyResult(result);
     },
-    [applyResult, clearSilenceTimer],
+    [applyResult, stopActiveListening, stopAllSpeechAndPending],
   );
 
+  processUtteranceRef.current = processUtterance;
+
   const handleSelectLanguage = (lang: Lang) => {
+    stopActiveListening();
+    stopAllSpeechAndPending();
+    consecutiveSilenceRef.current = 0;
     const current = stateRef.current;
     const initial: DialogState = {
       ...createInitialState(lang),
@@ -189,11 +400,12 @@ export function App() {
     setUserSaid('');
     setReply(greeting);
     setMicError(null);
-    speakReply(greeting, lang);
+    speakReply(greeting, lang, true);
   };
 
   const handleSwitchLanguage = (lang: Lang) => {
-    stopSpeaking();
+    stopActiveListening();
+    stopAllSpeechAndPending();
     const current = stateRef.current;
     const isFresh = current.step === 'greeting' && !userSaid;
     if (isFresh) {
@@ -208,56 +420,30 @@ export function App() {
     setDialogState((prev) => ({ ...prev, history: [] }));
   };
 
+  const handleToggleHandsFree = () => {
+    setHandsFree((prev) => {
+      const next = !prev;
+      if (!next) {
+        cancelBeepRef.current?.();
+        cancelBeepRef.current = null;
+      }
+      return next;
+    });
+  };
+
   const handleMicToggle = () => {
-    if (isListening) {
-      clearSilenceTimer();
-      stopListeningRef.current?.();
-      stopListeningRef.current = null;
-      setIsListening(false);
+    if (isListeningRef.current) {
+      stopActiveListening();
       return;
     }
 
-    stopSpeaking();
+    if (isSpeakingRef.current || cancelSpeechRef.current || cancelBeepRef.current) {
+      stopAllSpeechAndPending();
+    }
+
+    consecutiveSilenceRef.current = 0;
     setMicError(null);
-    setIsListening(true);
-
-    clearSilenceTimer();
-    silenceTimerRef.current = window.setTimeout(() => {
-      stopListeningRef.current?.();
-      stopListeningRef.current = null;
-      setIsListening(false);
-      const current = stateRef.current;
-      const silenceResult = handleSilence(current, current.lang);
-      setDialogState(silenceResult.state);
-      if (silenceResult.reply) {
-        setReply(silenceResult.reply);
-        speakReply(silenceResult.reply, silenceResult.state.lang);
-      }
-    }, SILENCE_TIMEOUT_MS);
-
-    stopListeningRef.current = startListening({
-      lang: activeLang,
-      onInterim: (interim) => {
-        setUserSaid(interim);
-      },
-      onResult: (finalText) => {
-        setIsListening(false);
-        stopListeningRef.current = null;
-        processUtterance(finalText);
-      },
-      onError: (code) => {
-        clearSilenceTimer();
-        setIsListening(false);
-        stopListeningRef.current = null;
-        if (code === 'not-allowed' || code === 'not-supported') {
-          setMicError(code);
-        }
-      },
-      onEnd: () => {
-        setIsListening(false);
-        stopListeningRef.current = null;
-      },
-    });
+    beginListening({ withBeep: false });
   };
 
   const handleDemoSubmit = (e: FormEvent) => {
@@ -268,8 +454,9 @@ export function App() {
   };
 
   const handleKeypadSubmit = (digits: string) => {
-    clearSilenceTimer();
-    stopSpeaking();
+    stopActiveListening();
+    stopAllSpeechAndPending();
+    consecutiveSilenceRef.current = 0;
     setUserSaid(digits);
     const current = stateRef.current;
     const result = submitKeypadDigits(current, digits, current.lang);
@@ -281,6 +468,13 @@ export function App() {
   }
 
   const s = STRINGS[activeLang];
+  const micState: 'idle' | 'listening' | 'speaking' | 'error' = isListening
+    ? 'listening'
+    : isSpeaking
+      ? 'speaking'
+      : micError
+        ? 'error'
+        : 'idle';
 
   return (
     <main className="app-shell">
@@ -293,18 +487,47 @@ export function App() {
           </div>
         </div>
 
-        <div className="lang-pills" role="group" aria-label={s.ui.changeLang}>
-          {(['ta', 'hi', 'en'] as Lang[]).map((code) => (
-            <button
-              key={code}
-              type="button"
-              data-testid={`lang-${code}`}
-              className={`lang-pill ${activeLang === code ? 'lang-pill-active' : ''}`}
-              onClick={() => handleSwitchLanguage(code)}
-            >
-              {code === 'ta' ? 'தமிழ்' : code === 'hi' ? 'हिन्दी' : 'EN'}
-            </button>
-          ))}
+        <div className="top-controls">
+          <button
+            type="button"
+            data-testid="hands-free-toggle"
+            className={`hf-toggle ${handsFree ? 'hf-toggle-on' : 'hf-toggle-off'}`}
+            onClick={handleToggleHandsFree}
+            aria-pressed={handsFree}
+            aria-label={handsFree ? s.ui.handsFreeOn : s.ui.handsFreeOff}
+            title={handsFree ? s.ui.handsFreeOn : s.ui.handsFreeOff}
+          >
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
+              {handsFree ? (
+                <>
+                  <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
+                  <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+                </>
+              ) : (
+                <>
+                  <line x1="2" y1="2" x2="22" y2="22" />
+                  <path d="M18.89 13.23A7.12 7.12 0 0 0 19 12v-2" />
+                  <path d="M5 10v2a7 7 0 0 0 12 5" />
+                  <path d="M15 9.34V5a3 3 0 0 0-5.68-1.33" />
+                </>
+              )}
+            </svg>
+            <span>{s.ui.handsFreeLabel}</span>
+          </button>
+
+          <div className="lang-pills" role="group" aria-label={s.ui.changeLang}>
+            {(['ta', 'hi', 'en'] as Lang[]).map((code) => (
+              <button
+                key={code}
+                type="button"
+                data-testid={`lang-${code}`}
+                className={`lang-pill ${activeLang === code ? 'lang-pill-active' : ''}`}
+                onClick={() => handleSwitchLanguage(code)}
+              >
+                {code === 'ta' ? 'தமிழ்' : code === 'hi' ? 'हिन्दी' : 'EN'}
+              </button>
+            ))}
+          </div>
         </div>
       </header>
 
@@ -328,7 +551,7 @@ export function App() {
               className={`replay-btn ${isSpeaking ? 'replay-btn-active' : ''}`}
               aria-label={s.ui.replay}
               title={s.ui.replay}
-              onClick={() => speakReply(reply, activeLang)}
+              onClick={() => speakReply(reply, activeLang, expectsAnswerRef.current)}
             >
               <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
                 <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
@@ -396,10 +619,20 @@ export function App() {
       <section className="mic-dock">
         <button
           type="button"
-          className={`mic-btn ${isListening ? 'mic-btn-listening' : ''}`}
+          data-testid="mic-button"
+          data-state={micState}
+          className={`mic-btn ${isListening ? 'mic-btn-listening' : ''} ${
+            isSpeaking && !isListening ? 'mic-btn-speaking' : ''
+          } ${micState === 'error' ? 'mic-btn-error' : ''}`}
           onClick={handleMicToggle}
           aria-pressed={isListening}
-          aria-label={isListening ? s.ui.listening : s.ui.tapToSpeak}
+          aria-label={
+            isListening
+              ? s.ui.listening
+              : isSpeaking
+                ? s.ui.speaking
+                : s.ui.tapToSpeak
+          }
         >
           <span className="mic-ring" aria-hidden="true" />
           <svg viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
@@ -411,9 +644,11 @@ export function App() {
         <p className="mic-hint">
           {isListening
             ? s.ui.listening
-            : micError === 'not-supported' || !sttSupported
-              ? '?demo=1'
-              : s.ui.tapToSpeak}
+            : isSpeaking
+              ? s.ui.speaking
+              : micError === 'not-supported' || !sttSupported
+                ? '?demo=1'
+                : s.ui.tapToSpeak}
         </p>
       </section>
 
