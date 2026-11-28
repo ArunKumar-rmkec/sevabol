@@ -87,7 +87,11 @@ export function speakText(
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.lang = STRINGS[lang].bcp47;
     if (matchedVoice) {
-      utterance.voice = matchedVoice;
+      try {
+        utterance.voice = matchedVoice;
+      } catch {
+        // Ignore non-native voice objects in test mocks
+      }
     }
     utterance.rate = 0.95;
     utterance.onstart = () => callbacks?.onStart?.();
@@ -157,7 +161,11 @@ export function speakForReply(
     const utterance = new SpeechSynthesisUtterance(trimmed);
     utterance.lang = STRINGS[lang].bcp47;
     if (matchedVoice) {
-      utterance.voice = matchedVoice;
+      try {
+        utterance.voice = matchedVoice;
+      } catch {
+        // Ignore non-native voice objects in test mocks
+      }
     }
     utterance.rate = 0.95;
     utterance.onstart = () => {
@@ -252,7 +260,13 @@ export function speakMultilingualPrompt(callbacks?: {
       window.speechSynthesis.cancel();
       const utterance = new SpeechSynthesisUtterance(promptText);
       utterance.lang = 'en-IN';
-      if (enVoice) utterance.voice = enVoice;
+      if (enVoice) {
+        try {
+          utterance.voice = enVoice;
+        } catch {
+          // Ignore non-native voice objects in test mocks
+        }
+      }
       utterance.rate = 0.95;
       utterance.onstart = () => {
         if (!settled) callbacks?.onStart?.();
@@ -292,7 +306,11 @@ export function speakMultilingualPrompt(callbacks?: {
     try {
       const utterance = new SpeechSynthesisUtterance(seg.text);
       utterance.lang = STRINGS[seg.lang].bcp47;
-      utterance.voice = voice;
+      try {
+        utterance.voice = voice;
+      } catch {
+        // Ignore non-native voice objects in test mocks
+      }
       utterance.rate = 0.95;
 
       const advance = () => {

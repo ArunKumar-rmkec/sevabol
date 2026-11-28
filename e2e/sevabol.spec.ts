@@ -1,0 +1,203 @@
+import { expect, test } from '@playwright/test';
+import { installSpeechMock } from './helpers/mockSpeech';
+
+test.describe('SevaBol V2 E2E flows', () => {
+  test('(a) hands-free: mic transitions speaking -> listening automatically with no click', async ({
+    page,
+  }) => {
+    await installSpeechMock(page, { speakDurationMs: 500 });
+    await page.addInitScript(() => {
+      window.localStorage.setItem('sevabol_lang_v1', 'en');
+    });
+
+    await page.goto('./', { waitUntil: 'domcontentloaded' });
+
+    const mic = page.getByTestId('mic-button');
+    await expect(mic).toHaveAttribute('data-state', 'speaking');
+    await expect(mic).toHaveAttribute('data-state', 'listening');
+
+    const startCount1 = await page.evaluate(
+      () => (window as unknown as { __mockSpeech: { startCount: number } }).__mockSpeech.startCount,
+    );
+    expect(startCount1).toBe(1);
+
+    // Emit a user utterance without clicking the mic; bot asks for 12-digit number and auto-listens again
+    await page.evaluate(() => {
+      (window as unknown as { __mockSpeech: { emitResult: (t: string) => void } }).__mockSpeech.emitResult(
+        'check my electricity bill',
+      );
+    });
+
+    await expect(page.getByTestId('reply')).toContainText('12-digit');
+    await expect(mic).toHaveAttribute('data-state', 'speaking');
+    await expect(mic).toHaveAttribute('data-state', 'listening');
+
+    const startCount2 = await page.evaluate(
+      () => (window as unknown as { __mockSpeech: { startCount: number } }).__mockSpeech.startCount,
+    );
+    expect(startCount2).toBe(2);
+  });
+
+  test('(b) voice-first language choice: hears "தமிழ்" and starts Tamil flow', async ({
+    page,
+  }) => {
+    await installSpeechMock(page, {
+      speakDurationMs: 100,
+      script: [{ type: 'result', transcript: 'தமிழ்', delayMs: 50 }],
+    });
+
+    await page.goto('./');
+
+    // Starts on picker, hears "தமிழ்" automatically, and opens Tamil flow
+    await expect(page.getByTestId('reply')).toContainText('வணக்கம்!');
+    await expect(page.getByTestId('reply')).toContainText('சேவாபோல்');
+
+    const savedLang = await page.evaluate(() =>
+      window.localStorage.getItem('sevabol_lang_v1'),
+    );
+    expect(savedLang).toBe('ta');
+  });
+
+  test('(c) keypad fallback: 3 garbage utterances trigger keypad, then keypad digits continue flow', async ({
+    page,
+  }) => {
+    await installSpeechMock(page, {
+      speakDurationMs: 80,
+      script: [
+        { type: 'result', transcript: 'check bill', delayMs: 30 },
+        { type: 'result', transcript: 'blah one', delayMs: 30 },
+        { type: 'result', transcript: 'blah two', delayMs: 30 },
+        { type: 'result', transcript: 'blah three', delayMs: 30 },
+      ],
+    });
+    await page.addInitScript(() => {
+      window.localStorage.setItem('sevabol_lang_v1', 'en');
+    });
+
+    await page.goto('./');
+
+    // After 3 failures (2 retries), keypad appears
+    const keypad = page.locator('.keypad-card');
+    await expect(keypad).toBeVisible();
+
+    // Enter 12 digits via keypad buttons
+    for (const digit of '041234567890') {
+      await keypad.getByRole('button', { name: digit, exact: true }).click();
+    }
+    await keypad.locator('.keypad-submit').click();
+
+    await expect(page.getByTestId('reply')).toContainText('041 234 567 890');
+  });
+
+  test('(d) mic error states: not-allowed, no-speech, network, and unsupported browser', async ({
+    page,
+  }) => {
+    // 1. not-allowed -> denied
+    await installSpeechMock(page, {
+      speakDurationMs: 60,
+      script: [{ type: 'error', error: 'not-allowed', delayMs: 20 }],
+    });
+    await page.addInitScript(() => {
+      window.localStorage.setItem('sevabol_lang_v1', 'en');
+    });
+    await page.goto('./');
+
+    const deniedBanner = page.getByTestId('mic-error');
+    await expect(deniedBanner).toBeVisible();
+    await expect(deniedBanner).toHaveAttribute('data-error', 'denied');
+    await expect(page.getByTestId('mic-error-retry')).toBeVisible();
+    await expect(page.getByTestId('demo-input')).toBeVisible();
+
+    // 2. no-speech -> gentle banner + text fallback
+    await installSpeechMock(page, {
+      speakDurationMs: 60,
+      script: [{ type: 'error', error: 'no-speech', delayMs: 20 }],
+    });
+    await page.goto('./');
+
+    const noSpeechBanner = page.getByTestId('mic-error');
+    await expect(noSpeechBanner).toBeVisible();
+    await expect(noSpeechBanner).toHaveAttribute('data-error', 'no-speech');
+    await expect(page.getByTestId('demo-input')).toBeVisible();
+
+    // 3. network -> network banner + retry + text fallback
+    await installSpeechMock(page, {
+      speakDurationMs: 60,
+      script: [{ type: 'error', error: 'network', delayMs: 20 }],
+    });
+    await page.goto('./');
+
+    const networkBanner = page.getByTestId('mic-error');
+    await expect(networkBanner).toBeVisible();
+    await expect(networkBanner).toHaveAttribute('data-error', 'network');
+    await expect(page.getByTestId('mic-error-retry')).toBeVisible();
+    await expect(page.getByTestId('demo-input')).toBeVisible();
+  });
+
+  test('(d2) unsupported browser shows Chrome banner, text input outside demo mode, and keypad on digit step', async ({
+    page,
+  }) => {
+    await installSpeechMock(page, { supported: false, speakDurationMs: 50 });
+    await page.addInitScript(() => {
+      window.localStorage.setItem('sevabol_lang_v1', 'en');
+    });
+
+    await page.goto('./');
+
+    const banner = page.getByTestId('mic-error');
+    await expect(banner).toBeVisible();
+    await expect(banner).toHaveAttribute('data-error', 'unsupported');
+    await expect(page.getByTestId('chrome-badge')).toContainText('Chrome');
+
+    // Text input fallback is visible even without ?demo=1 and submits through the same pipeline
+    const textInput = page.getByTestId('demo-input');
+    await expect(textInput).toBeVisible();
+    await textInput.fill('check bill');
+    await page.getByTestId('demo-send').click();
+
+    await expect(page.getByTestId('reply')).toContainText('12-digit');
+    await expect(page.locator('.keypad-card')).toBeVisible();
+  });
+
+  test('(e) full ?demo=1 flow: bill -> pay yes -> receipt and "no" cancel path', async ({
+    page,
+  }) => {
+    await installSpeechMock(page, { supported: false, speakDurationMs: 40 });
+    await page.goto('./?demo=1');
+
+    // Language picker also accepts ?demo=1 input
+    await page.getByTestId('demo-input').fill('english');
+    await page.getByTestId('demo-send').click();
+    await expect(page.getByTestId('reply')).toContainText("I'm SevaBol");
+
+    // Step 1: check/pay bill 041234567890 -> confirm yes -> cancel with no
+    await page.getByTestId('demo-input').fill('pay bill 041234567890');
+    await page.getByTestId('demo-send').click();
+    await expect(page.getByTestId('reply')).toContainText('041 234 567 890');
+
+    await page.getByTestId('demo-input').fill('yes');
+    await page.getByTestId('demo-send').click();
+    await expect(page.getByTestId('reply')).toContainText('Shall I pay it with UPI?');
+
+    // Cancel path ('no')
+    await page.getByTestId('demo-input').fill('no');
+    await page.getByTestId('demo-send').click();
+    await expect(page.getByTestId('reply')).toContainText('Payment cancelled');
+    await expect(page.getByTestId('receipt-card')).toHaveCount(0);
+
+    // Pay yes -> UPI modal -> Receipt card
+    await page.getByTestId('demo-input').fill('pay it');
+    await page.getByTestId('demo-send').click();
+    await expect(page.getByTestId('reply')).toContainText('Shall I pay it with UPI?');
+
+    await page.getByTestId('demo-input').fill('yes');
+    await page.getByTestId('demo-send').click();
+
+    await expect(page.getByTestId('upi-screen')).toBeVisible();
+    await page.getByTestId('upi-confirm').click();
+
+    await expect(page.getByTestId('receipt-card')).toBeVisible();
+    await expect(page.getByTestId('receipt-card')).toContainText('640');
+    await expect(page.getByTestId('reply')).toContainText('Paid. ₹640.');
+  });
+});
