@@ -117,6 +117,63 @@ const YES_INDIC = [
   'ओके',
 ];
 
+const COMPLAINT_PHRASES = [
+  'power cut',
+  'no power',
+  'no electricity',
+  'no current',
+  'power gone',
+  'power off',
+  'power failure',
+  'current cut',
+  'current illa',
+  'current illai',
+  'current pochu',
+  'min thadai',
+  'light gayi',
+  'light gai',
+  'light nahi',
+  'bijli gayi',
+  'bijli gai',
+  'bijli nahi',
+  'bijli cut',
+  'batti gul',
+];
+
+const COMPLAINT_ASCII = [
+  'complaint',
+  'outage',
+  'blackout',
+  'fault',
+  'minthadai',
+  'pugar',
+  'pugaar',
+  'shikayat',
+  'shikaayat',
+];
+
+const COMPLAINT_INDIC = [
+  'கரண்ட் கட்',
+  'கரன்ட் கட்',
+  'மின்தடை',
+  'மின் தடை',
+  'பவர் கட்',
+  'கரண்ட் இல்ல',
+  'கரன்ட் இல்ல',
+  'கரண்ட் போச்சு',
+  'மின்சாரம் இல்லை',
+  'புகார்',
+  'बिजली गई',
+  'बिजली नहीं',
+  'बिजली कटी',
+  'बिजली कट',
+  'लाइट गई',
+  'लाइट नहीं',
+  'पावर कट',
+  'बत्ती गुल',
+  'शिकायत',
+];
+
 const CERT_ASCII = [
   'certificate',
   'cert',
@@ -288,6 +345,14 @@ export function detectIntent(utterance: string, options?: DetectIntentOptions): 
     return 'no';
   }
 
+  if (
+    hasSubstring(lower, COMPLAINT_PHRASES) ||
+    hasAsciiWord(lower, COMPLAINT_ASCII) ||
+    hasSubstring(lower, COMPLAINT_INDIC)
+  ) {
+    return 'complaint';
+  }
+
   if (hasAsciiWord(lower, CERT_ASCII) || hasSubstring(lower, CERT_INDIC)) {
     return 'certificate_status';
   }
@@ -355,6 +420,10 @@ const TANGLISH_MARKERS = [
   'ettu',
   'onbadhu',
   'poojyam',
+  'minthadai',
+  'pochu',
+  'pugar',
+  'pugaar',
 ];
 
 const HINGLISH_MARKERS = [
@@ -394,6 +463,10 @@ const HINGLISH_MARKERS = [
   'saat',
   'aath',
   'nau',
+  'gayi',
+  'gai',
+  'shikayat',
+  'shikaayat',
 ];
 
 /**

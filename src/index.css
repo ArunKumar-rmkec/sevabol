@@ -849,6 +849,11 @@ body {
   background: linear-gradient(180deg, #1b1b3a 0%, var(--surface) 100%);
 }
 
+.complaint-card {
+  border-color: rgba(251, 191, 36, 0.55);
+  background: linear-gradient(180deg, #271f14 0%, var(--surface) 100%);
+}
+
 .cert-applicant {
   font-size: 0.92rem;
   color: var(--muted);

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { BillCard } from './components/BillCard';
 import { CertificateCard } from './components/CertificateCard';
+import { ComplaintCard } from './components/ComplaintCard';
 import { Keypad } from './components/Keypad';
 import { LanguagePicker } from './components/LanguagePicker';
 import { MicErrorBanner } from './components/MicErrorBanner';
@@ -737,6 +738,10 @@ export function App() {
 
       {dialogUI.certificateCard && (
         <CertificateCard cert={dialogUI.certificateCard} lang={activeLang} />
+      )}
+
+      {dialogUI.complaintCard && (
+        <ComplaintCard complaint={dialogUI.complaintCard} lang={activeLang} />
       )}
 
       {micError && (

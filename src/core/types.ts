@@ -11,6 +11,7 @@ export type Intent =
   | 'bill_status'
   | 'bill_pay'
   | 'certificate_status'
+  | 'complaint'
   | 'yes'
   | 'no'
   | 'unknown';
@@ -22,6 +23,8 @@ export type DialogStep =
   | 'confirm_payment'
   | 'ask_cert_id'
   | 'confirm_cert_id'
+  | 'ask_complaint_area'
+  | 'confirm_complaint_area'
   | 'anything_else';
 
 export interface ConsumerRecord {
@@ -51,9 +54,18 @@ export interface CertificateRecord {
   translations?: Partial<Record<Exclude<Lang, 'en'>, CertificateTranslations>>;
 }
 
+export interface ComplaintInfo {
+  ticketNumber: string;
+  area: string;
+  areaTa?: string;
+  areaHi?: string;
+  status: 'registered';
+  estimatedRestoration: string;
+}
+
 export interface HistoryItem {
   id: string;
-  type: 'bill_status' | 'bill_pay' | 'certificate_status';
+  type: 'bill_status' | 'bill_pay' | 'certificate_status' | 'complaint';
   timestamp: string;
   name?: string;
   nameTa?: string;
@@ -62,6 +74,10 @@ export interface HistoryItem {
   paid?: boolean;
   certificateType?: string;
   certStatus?: CertificateRecord['status'];
+  ticketNumber?: string;
+  area?: string;
+  areaTa?: string;
+  areaHi?: string;
   summary?: string;
 }
 
@@ -81,15 +97,17 @@ export interface DialogUI {
   billCard?: ConsumerRecord;
   receiptCard?: ReceiptInfo;
   certificateCard?: CertificateRecord;
+  complaintCard?: ComplaintInfo;
   showUpiModal?: boolean;
 }
 
 export interface DialogState {
   step: DialogStep;
   lang: Lang;
-  pendingFlow: 'bill_status' | 'bill_pay' | 'certificate_status' | null;
+  pendingFlow: 'bill_status' | 'bill_pay' | 'certificate_status' | 'complaint' | null;
   pendingDigits: string | null;
   previousDigits?: string | null;
+  pendingArea?: string | null;
   lastConsumerNumber: string | null;
   attempts: number;
   silenceCount: number;

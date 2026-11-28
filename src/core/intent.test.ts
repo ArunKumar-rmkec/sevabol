@@ -8,6 +8,9 @@ describe('detectIntent', () => {
     expect(detectIntent('Is my bill already paid?')).toBe('bill_status');
     expect(detectIntent('Pay my electricity bill with UPI')).toBe('bill_pay');
     expect(detectIntent('Check my income certificate status')).toBe('certificate_status');
+    expect(detectIntent('Report a power cut')).toBe('complaint');
+    expect(detectIntent('There is no power in my street')).toBe('complaint');
+    expect(detectIntent('I want to file a complaint')).toBe('complaint');
     expect(detectIntent('Yes, that is correct')).toBe('yes');
     expect(detectIntent('No, wrong number')).toBe('no');
     expect(detectIntent("No, don't pay it")).toBe('no');
@@ -19,6 +22,9 @@ describe('detectIntent', () => {
     expect(detectIntent('கரண்ட் பில் பார்க்கணும்')).toBe('bill_status');
     expect(detectIntent('என் மின்சார பில் கட்டணும்')).toBe('bill_pay');
     expect(detectIntent('வருமான சான்றிதழ் நிலை என்ன?')).toBe('certificate_status');
+    expect(detectIntent('கரண்ட் கட்')).toBe('complaint');
+    expect(detectIntent('மின்தடை புகார்')).toBe('complaint');
+    expect(detectIntent('பவர் கட்')).toBe('complaint');
     expect(detectIntent('ஆமாம் சரி')).toBe('yes');
     expect(detectIntent('இல்லை வேண்டாம்')).toBe('no');
   });
@@ -27,18 +33,23 @@ describe('detectIntent', () => {
     expect(detectIntent('मेरा बिजली बिल कितना है?')).toBe('bill_status');
     expect(detectIntent('मेरा बिजली बिल भरना है')).toBe('bill_pay');
     expect(detectIntent('आय प्रमाणपत्र का स्टेटस बताइए')).toBe('certificate_status');
+    expect(detectIntent('बिजली गई')).toBe('complaint');
+    expect(detectIntent('बिजली नहीं आ रही')).toBe('complaint');
+    expect(detectIntent('शिकायत दर्ज करनी है')).toBe('complaint');
     expect(detectIntent('हाँ ठीक है')).toBe('yes');
     expect(detectIntent('नहीं गलत है')).toBe('no');
   });
 
   it('detects Tanglish and Hinglish code-mixed intents accurately', () => {
     expect(detectIntent('current bill evlo irukku')).toBe('bill_status');
+    expect(detectIntent('current illa')).toBe('complaint');
     expect(detectIntent('eb bill kattanum')).toBe('bill_pay');
     expect(detectIntent('income certificate status sollu')).toBe('certificate_status');
     expect(detectIntent('aama seri pannunga')).toBe('yes');
     expect(detectIntent('illa thappu')).toBe('no');
 
     expect(detectIntent('bijli bill kitna hai')).toBe('bill_status');
+    expect(detectIntent('light gayi')).toBe('complaint');
     expect(detectIntent('bijli bill bharna hai')).toBe('bill_pay');
     expect(detectIntent('aay praman patra ka status')).toBe('certificate_status');
     expect(detectIntent('haan ji sahi hai')).toBe('yes');

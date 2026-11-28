@@ -380,12 +380,91 @@ describe('dialog state machine — bill pay & certificate status & rules', () =>
     expect(rOk.reply).toContain('இருப்பிடச் சான்றிதழ்');
   });
 
-  it('offers the 3 options on unclear intent', () => {
-    const state = createInitialState('en');
-    const r = stepDialog(state, 'tell me a joke', 'en');
-    expect(r.state.step).toBe('greeting');
-    expect(r.reply.toLowerCase()).toContain('bill');
-    expect(r.reply.toLowerCase()).toContain('certificate');
+  it('offers all 4 options on greeting and unclear intent in ta, hi, and en', () => {
+    const enState = createInitialState('en');
+    expect(enState.lastPrompt.toLowerCase()).toContain('power cut');
+    const rEn = stepDialog(enState, 'tell me a joke', 'en');
+    expect(rEn.state.step).toBe('greeting');
+    expect(rEn.reply.toLowerCase()).toContain('bill');
+    expect(rEn.reply.toLowerCase()).toContain('certificate');
+    expect(rEn.reply.toLowerCase()).toContain('power cut');
+
+    const taState = createInitialState('ta');
+    expect(taState.lastPrompt).toContain('மின்தடை');
+    const rTa = stepDialog(taState, 'என்ன இது', 'ta');
+    expect(rTa.reply).toContain('மின்தடை');
+
+    const hiState = createInitialState('hi');
+    expect(hiState.lastPrompt).toContain('शिकायत');
+    const rHi = stepDialog(hiState, 'कुछ नहीं', 'hi');
+    expect(rHi.reply).toContain('शिकायत');
+  });
+
+  it('completes power cut complaint flow with area confirm, no-retry, deterministic ticket, and localized history', () => {
+    let state = createInitialState('en');
+
+    const r1 = stepDialog(state, 'power cut', 'en');
+    state = r1.state;
+    expect(state.step).toBe('ask_complaint_area');
+
+    const rArea1 = stepDialog(state, 'Madurai', 'en');
+    state = rArea1.state;
+    expect(state.step).toBe('confirm_complaint_area');
+    expect(rArea1.reply).toContain('Madurai');
+
+    // User says no -> re-asks only the area
+    const rNo = stepDialog(state, 'no', 'en');
+    state = rNo.state;
+    expect(state.step).toBe('ask_complaint_area');
+    expect(state.pendingArea).toBeNull();
+
+    const rArea2 = stepDialog(state, 'Anna Nagar', 'en');
+    state = rArea2.state;
+    expect(state.step).toBe('confirm_complaint_area');
+    expect(rArea2.reply).toContain('Anna Nagar');
+
+    const rYes = stepDialog(state, 'yes', 'en');
+    expect(rYes.state.step).toBe('anything_else');
+    expect(rYes.ui.complaintCard).toBeDefined();
+    expect(rYes.ui.complaintCard?.ticketNumber).toMatch(/^TN-PC-\d{5}$/);
+    expect(rYes.ui.complaintCard?.area).toBe('Anna Nagar');
+    expect(rYes.ui.complaintCard?.status).toBe('registered');
+    expect(rYes.reply).toContain('TN-PC');
+    expect(rYes.reply).toContain('SMS sent');
+    expect(rYes.reply.trim().split(/\s+/).length).toBeLessThanOrEqual(15);
+
+    const hist = rYes.state.history[0];
+    expect(hist?.type).toBe('complaint');
+    expect(formatHistoryItem(hist, 'en')).toContain('Anna Nagar');
+    expect(formatHistoryItem(hist, 'ta')).toContain('அண்ணா நகர்');
+    expect(formatHistoryItem(hist, 'hi')).toContain('अन्ना नगर');
+  });
+
+  it('completes Tamil and Hindi power cut complaints including free-text locality', () => {
+    // Tamil with known area
+    let taState = createInitialState('ta');
+    const ta1 = stepDialog(taState, 'கரண்ட் கட்', 'ta');
+    expect(ta1.state.step).toBe('ask_complaint_area');
+    const ta2 = stepDialog(ta1.state, 'அண்ணா நகர்', 'ta');
+    expect(ta2.state.step).toBe('confirm_complaint_area');
+    expect(ta2.reply).toContain('அண்ணா நகர்');
+    const ta3 = stepDialog(ta2.state, 'ஆமாம்', 'ta');
+    expect(ta3.ui.complaintCard?.ticketNumber).toMatch(/^TN-PC-\d{5}$/);
+    expect(ta3.reply).toContain('SMS');
+    expect(ta3.reply.trim().split(/\s+/).length).toBeLessThanOrEqual(15);
+
+    // Hindi with free-text locality
+    let hiState = createInitialState('hi');
+    const hi1 = stepDialog(hiState, 'बिजली गई', 'hi');
+    expect(hi1.state.step).toBe('ask_complaint_area');
+    const hi2 = stepDialog(hi1.state, 'वेलाचेरी', 'hi');
+    expect(hi2.state.step).toBe('confirm_complaint_area');
+    expect(hi2.reply).toContain('वेलाचेरी');
+    const hi3 = stepDialog(hi2.state, 'हाँ', 'hi');
+    expect(hi3.ui.complaintCard?.area).toBe('वेलाचेरी');
+    expect(hi3.ui.complaintCard?.ticketNumber).toMatch(/^TN-PC-\d{5}$/);
+    expect(hi3.reply).toContain('SMS');
+    expect(hi3.reply.trim().split(/\s+/).length).toBeLessThanOrEqual(15);
   });
 
   it('handles 8s silence by repeating once and cancelling payment', () => {

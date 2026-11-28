@@ -1,5 +1,11 @@
 import consumersData from '../data/consumers.json';
 import certificatesData from '../data/certificates.json';
+import {
+  createComplaintRecord,
+  localizeArea,
+  matchKnownArea,
+  resolveAreaInput,
+} from './complaint';
 import { detectIntent, detectSpokenLang } from './intent';
 import {
   applyPartialCorrection,
@@ -81,6 +87,7 @@ export function createInitialState(lang: Lang = 'en'): DialogState {
     pendingFlow: null,
     pendingDigits: null,
     previousDigits: null,
+    pendingArea: null,
     lastConsumerNumber: null,
     attempts: 0,
     silenceCount: 0,
@@ -195,6 +202,32 @@ export function stepDialog(
           attempts: 0,
         },
         s.askConsumerNumber,
+      );
+    }
+
+    if (intent === 'complaint') {
+      const matchedArea = matchKnownArea(trimmed);
+      if (matchedArea) {
+        return withReply(
+          {
+            ...baseState,
+            step: 'confirm_complaint_area',
+            pendingFlow: 'complaint',
+            pendingArea: matchedArea.area,
+            attempts: 0,
+          },
+          s.confirmComplaintArea(localizeArea(matchedArea, effectiveLang)),
+        );
+      }
+      return withReply(
+        {
+          ...baseState,
+          step: 'ask_complaint_area',
+          pendingFlow: 'complaint',
+          pendingArea: null,
+          attempts: 0,
+        },
+        s.askComplaintArea,
       );
     }
 
@@ -682,6 +715,108 @@ export function stepDialog(
 
     const grouped = formatDigitsInGroupsOfThree(baseState.pendingDigits ?? '');
     return withReply(baseState, s.confirmNumber(grouped));
+  }
+
+  if (baseState.step === 'ask_complaint_area') {
+    if (detectIntent(trimmed, { expectingYesNo: true }) === 'no') {
+      return withReply(
+        {
+          ...baseState,
+          step: 'anything_else',
+          pendingFlow: null,
+          pendingArea: null,
+          attempts: 0,
+        },
+        s.anythingElsePrompt,
+      );
+    }
+
+    const resolvedArea = resolveAreaInput(trimmed);
+    if (resolvedArea) {
+      return withReply(
+        {
+          ...baseState,
+          step: 'confirm_complaint_area',
+          pendingArea: resolvedArea.area,
+          attempts: 0,
+        },
+        s.confirmComplaintArea(localizeArea(resolvedArea, effectiveLang)),
+      );
+    }
+
+    return withReply(
+      {
+        ...baseState,
+        attempts: baseState.attempts + 1,
+      },
+      s.repromptComplaintArea,
+    );
+  }
+
+  if (baseState.step === 'confirm_complaint_area') {
+    const intent = detectIntent(trimmed, { expectingYesNo: true });
+    if (intent === 'yes') {
+      const areaObj = resolveAreaInput(baseState.pendingArea ?? '') ?? {
+        area: baseState.pendingArea ?? 'Local Area',
+      };
+      const complaintCard = createComplaintRecord(areaObj, baseState.history.length);
+      const ticketDigits = complaintCard.ticketNumber.replace(/\D/g, '');
+      const groupedDigits = formatDigitsInGroupsOfThree(ticketDigits);
+      const historyItem = {
+        id: `complaint-${complaintCard.ticketNumber}-${baseState.history.length + 1}`,
+        type: 'complaint' as const,
+        ticketNumber: complaintCard.ticketNumber,
+        area: complaintCard.area,
+        areaTa: complaintCard.areaTa,
+        areaHi: complaintCard.areaHi,
+        timestamp: `#${baseState.history.length + 1}`,
+      };
+
+      return withReply(
+        {
+          ...baseState,
+          step: 'anything_else',
+          pendingFlow: null,
+          pendingArea: null,
+          attempts: 0,
+          history: [historyItem, ...baseState.history],
+        },
+        s.complaintRegistered(groupedDigits, complaintCard.estimatedRestoration),
+        { showKeypad: false, complaintCard },
+      );
+    }
+
+    if (intent === 'no') {
+      return withReply(
+        {
+          ...baseState,
+          step: 'ask_complaint_area',
+          pendingArea: null,
+          attempts: 0,
+        },
+        s.askComplaintArea,
+      );
+    }
+
+    const matchedNewArea = matchKnownArea(trimmed);
+    if (matchedNewArea && matchedNewArea.area !== baseState.pendingArea) {
+      return withReply(
+        {
+          ...baseState,
+          pendingArea: matchedNewArea.area,
+          attempts: 0,
+        },
+        s.confirmComplaintArea(localizeArea(matchedNewArea, effectiveLang)),
+      );
+    }
+
+    const currentAreaObj = resolveAreaInput(baseState.pendingArea ?? '') ?? {
+      area: baseState.pendingArea ?? '',
+    };
+    return withReply(
+      baseState,
+      s.confirmComplaintArea(localizeArea(currentAreaObj, effectiveLang)),
+    );
   }
 
   return withReply(baseState, s.unclearIntent);

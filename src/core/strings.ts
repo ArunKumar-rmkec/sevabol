@@ -54,6 +54,10 @@ export interface LanguageStrings {
   showKeypadCert: string;
   certNotFound: string;
   certStatusResult: (cert: CertificateRecord) => string;
+  askComplaintArea: string;
+  repromptComplaintArea: string;
+  confirmComplaintArea: (area: string) => string;
+  complaintRegistered: (groupedTicketDigits: string, eta: string) => string;
   unclearIntent: string;
   anythingElsePrompt: string;
   goodbye: string;
@@ -89,6 +93,12 @@ export interface LanguageStrings {
     certCardTitle: string;
     appNumberLabel: string;
     mobileLabel: string;
+    complaintCardTitle: string;
+    ticketLabel: string;
+    areaLabel: string;
+    etaLabel: string;
+    registeredLabel: string;
+    smsComplaintSent: string;
     clearHistory: string;
     handsFreeLabel: string;
     handsFreeOn: string;
@@ -200,6 +210,17 @@ export function localizeApplicantName(cert: CertificateRecord, lang: Lang): stri
   );
 }
 
+const DURATION_MAP: Record<string, { ta: string; hi: string }> = {
+  '2 hours': { ta: '2 மணி நேரம்', hi: '2 घंटे' },
+  '3 hours': { ta: '3 மணி நேரம்', hi: '3 घंटे' },
+  '90 minutes': { ta: '90 நிமிடம்', hi: '90 मिनट' },
+};
+
+export function localizeDuration(duration: string, lang: Lang): string {
+  if (lang === 'en') return duration;
+  return DURATION_MAP[duration]?.[lang] ?? duration;
+}
+
 export function formatHistoryItem(item: HistoryItem, lang: Lang): string {
   if (
     (item.type === 'bill_status' || item.type === 'bill_pay') &&
@@ -217,6 +238,13 @@ export function formatHistoryItem(item: HistoryItem, lang: Lang): string {
     const statusLabel = CERT_STATUS_BADGE[lang][item.certStatus];
     return `${certLabel} • ${statusLabel}`;
   }
+  if (item.type === 'complaint' && item.ticketNumber) {
+    const displayArea = localizeName(
+      { name: item.area, nameTa: item.areaTa, nameHi: item.areaHi },
+      lang,
+    );
+    return `${item.ticketNumber} • ${displayArea} (${STRINGS[lang].ui.registeredLabel})`;
+  }
   return item.summary ?? '';
 }
 
@@ -225,7 +253,7 @@ export const STRINGS: Record<Lang, LanguageStrings> = {
     nativeName: 'English',
     bcp47: 'en-IN',
     greeting:
-      "Vanakkam! I'm SevaBol. You can check your bill, pay it, or check a certificate. What do you need?",
+      "Vanakkam! I'm SevaBol. Check or pay bill, check certificate, or report power cut?",
     askConsumerNumber: 'Please say your 12-digit consumer number.',
     repromptConsumerNumber: (count) =>
       count > 0
@@ -254,10 +282,15 @@ export const STRINGS: Record<Lang, LanguageStrings> = {
     certNotFound: 'Certificate not found. Please say another number.',
     certStatusResult: (cert) =>
       `Your ${cert.certificateType} is ${CERT_STATUS_MAP[cert.status].en}. Anything else?`,
+    askComplaintArea: 'Which area or locality has the power cut?',
+    repromptComplaintArea: 'Sorry, please say your area or locality name.',
+    confirmComplaintArea: (area) => `Your area is ${area}. Is that right?`,
+    complaintRegistered: (groupedDigits, eta) =>
+      `Complaint TN-PC ${groupedDigits} registered. ETA ${eta}. SMS sent. Anything else?`,
     unclearIntent:
-      'You can check your bill, pay it, or check a certificate.',
+      'You can check bill, pay it, check certificate, or report power cut.',
     anythingElsePrompt:
-      'What else: check bill, pay bill, or certificate status?',
+      'What else: check bill, pay bill, certificate, or power cut?',
     goodbye: 'Thank you for using SevaBol. Vanakkam!',
     micErrors: {
       denied: {
@@ -317,6 +350,12 @@ export const STRINGS: Record<Lang, LanguageStrings> = {
       certCardTitle: 'Certificate Status (e-Sevai)',
       appNumberLabel: 'Application No',
       mobileLabel: 'Mobile',
+      complaintCardTitle: 'Power Cut Complaint (TANGEDCO)',
+      ticketLabel: 'Ticket No',
+      areaLabel: 'Area',
+      etaLabel: 'Est. Restoration',
+      registeredLabel: 'Registered',
+      smsComplaintSent: 'SMS sent',
       clearHistory: 'Clear',
       handsFreeLabel: 'Hands-free',
       handsFreeOn: 'Hands-free on',
@@ -331,7 +370,7 @@ export const STRINGS: Record<Lang, LanguageStrings> = {
     nativeName: 'தமிழ்',
     bcp47: 'ta-IN',
     greeting:
-      'வணக்கம்! நான் சேவாபோல். மின்சார பில் பார்க்கலாம், கட்டலாம், அல்லது சான்றிதழ் நிலை அறியலாம். என்ன வேண்டும்?',
+      'வணக்கம்! நான் சேவாபோல். பில் பார்க்க, கட்ட, சான்றிதழ், அல்லது மின்தடை புகார். என்ன வேண்டும்?',
     askConsumerNumber: 'உங்கள் 12 இலக்க மின் நுகர்வோர் எண்ணைச் சொல்லுங்கள்.',
     repromptConsumerNumber: (count) =>
       count > 0
@@ -362,10 +401,15 @@ export const STRINGS: Record<Lang, LanguageStrings> = {
       const taType = CERT_TYPE_MAP[cert.certificateType]?.ta ?? cert.certificateType;
       return `உங்கள் ${taType} ${CERT_STATUS_MAP[cert.status].ta}. வேறு உதவி?`;
     },
+    askComplaintArea: 'எந்த பகுதியில் மின்தடை? பகுதி பெயரைச் சொல்லுங்கள்.',
+    repromptComplaintArea: 'புரியவில்லை. உங்கள் பகுதி பெயரைச் சொல்லுங்கள்.',
+    confirmComplaintArea: (area) => `உங்கள் பகுதி ${area}. இது சரியா?`,
+    complaintRegistered: (groupedDigits, eta) =>
+      `புகார் TN-PC ${groupedDigits} பதிவு. ${localizeDuration(eta, 'ta')}-ல் சரிசெய்யப்படும். SMS அனுப்பப்பட்டது. வேறு உதவி?`,
     unclearIntent:
-      'மின் பில் பார்க்கலாம், கட்டலாம், அல்லது சான்றிதழ் நிலை அறியலாம்.',
+      'பில் பார்க்கலாம், கட்டலாம், சான்றிதழ் அறியலாம், அல்லது மின்தடை புகார் அளிக்கலாம்.',
     anythingElsePrompt:
-      'வேறு என்ன வேண்டும்: பில் பார்க்க, கட்ட, அல்லது சான்றிதழ்?',
+      'வேறு என்ன வேண்டும்: பில், சான்றிதழ், அல்லது மின்தடை புகார்?',
     goodbye: 'சேவாபோல் பயன்படுத்தியதற்கு நன்றி. வணக்கம்!',
     micErrors: {
       denied: {
@@ -425,6 +469,12 @@ export const STRINGS: Record<Lang, LanguageStrings> = {
       certCardTitle: 'சான்றிதழ் நிலை (e-Sevai)',
       appNumberLabel: 'விண்ணப்ப எண்',
       mobileLabel: 'மொபைல்',
+      complaintCardTitle: 'மின்தடை புகார் (TANGEDCO)',
+      ticketLabel: 'புகார் எண்',
+      areaLabel: 'பகுதி',
+      etaLabel: 'சரிசெய்யும் நேரம்',
+      registeredLabel: 'பதிவு செய்யப்பட்டது',
+      smsComplaintSent: 'SMS அனுப்பப்பட்டது',
       clearHistory: 'அழி',
       handsFreeLabel: 'தானியங்கி',
       handsFreeOn: 'தானியங்கி: இயக்கம்',
@@ -439,7 +489,7 @@ export const STRINGS: Record<Lang, LanguageStrings> = {
     nativeName: 'हिन्दी',
     bcp47: 'hi-IN',
     greeting:
-      'नमस्ते! मैं सेवाबोल हूँ। आप बिजली बिल देख सकते हैं, भर सकते हैं, या प्रमाणपत्र स्थिति जान सकते हैं। क्या चाहिए?',
+      'नमस्ते! मैं सेवाबोल हूँ। बिल देखें, भरें, प्रमाणपत्र जांचें, या बिजली शिकायत करें। क्या चाहिए?',
     askConsumerNumber: 'कृपया अपना 12 अंकों का बिजली नंबर बताएं।',
     repromptConsumerNumber: (count) =>
       count > 0
@@ -470,10 +520,15 @@ export const STRINGS: Record<Lang, LanguageStrings> = {
       const hiType = CERT_TYPE_MAP[cert.certificateType]?.hi ?? cert.certificateType;
       return `आपका ${hiType} ${CERT_STATUS_MAP[cert.status].hi} है। और कुछ?`;
     },
+    askComplaintArea: 'किस इलाके में बिजली गई है? नाम बताएं।',
+    repromptComplaintArea: 'समझ नहीं आया। अपने इलाके का नाम बताएं।',
+    confirmComplaintArea: (area) => `आपका इलाका ${area} है। क्या यह सही है?`,
+    complaintRegistered: (groupedDigits, eta) =>
+      `शिकायत TN-PC ${groupedDigits} दर्ज हुई। ${localizeDuration(eta, 'hi')} में ठीक होगी। SMS भेजा। और कुछ?`,
     unclearIntent:
-      'आप बिजली बिल देख सकते हैं, भर सकते हैं, या प्रमाणपत्र जांचें।',
+      'आप बिल देखें, भरें, प्रमाणपत्र जांचें, या बिजली कटौती शिकायत करें।',
     anythingElsePrompt:
-      'क्या चाहिए: बिल देखना, बिल भरना, या प्रमाणपत्र स्थिति?',
+      'और क्या चाहिए: बिल, प्रमाणपत्र, या बिजली कटौती शिकायत?',
     goodbye: 'सेवाबोल उपयोग करने के लिए धन्यवाद। नमस्ते!',
     micErrors: {
       denied: {
@@ -533,6 +588,12 @@ export const STRINGS: Record<Lang, LanguageStrings> = {
       certCardTitle: 'प्रमाणपत्र स्थिति (e-Sevai)',
       appNumberLabel: 'आवेदन संख्या',
       mobileLabel: 'मोबाइल',
+      complaintCardTitle: 'बिजली कटौती शिकायत (TANGEDCO)',
+      ticketLabel: 'शिकायत नं',
+      areaLabel: 'इलाका',
+      etaLabel: 'अनुमानित समय',
+      registeredLabel: 'दर्ज',
+      smsComplaintSent: 'SMS भेजा गया',
       clearHistory: 'साफ़ करें',
       handsFreeLabel: 'हैंड्स-फ़्री',
       handsFreeOn: 'हैंड्स-फ़्री चालू',

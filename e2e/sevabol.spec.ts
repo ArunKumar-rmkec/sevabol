@@ -227,4 +227,31 @@ test.describe('SevaBol V2 E2E flows', () => {
     await expect(page.getByTestId('receipt-card')).toContainText('640');
     await expect(page.getByTestId('reply')).toContainText('Paid. ₹640.');
   });
+
+  test('(f) ?demo=1 power cut complaint flow shows complaint-card and logs history', async ({
+    page,
+  }) => {
+    await installSpeechMock(page, { supported: false, speakDurationMs: 40 });
+    await page.goto('./?demo=1');
+
+    await page.getByTestId('lang-en').click();
+    await page.getByTestId('demo-input').fill('power cut');
+    await page.getByTestId('demo-send').click();
+    await expect(page.getByTestId('reply')).toContainText('area');
+
+    await page.getByTestId('demo-input').fill('Anna Nagar');
+    await page.getByTestId('demo-send').click();
+    await expect(page.getByTestId('reply')).toContainText('Anna Nagar');
+
+    await page.getByTestId('demo-input').fill('yes');
+    await page.getByTestId('demo-send').click();
+
+    const card = page.getByTestId('complaint-card');
+    await expect(card).toBeVisible();
+    await expect(card).toContainText(/TN-PC-\d{5}/);
+    await expect(card).toContainText('Anna Nagar');
+    await expect(card).toContainText('Registered');
+    await expect(card).toContainText('SMS sent');
+    await expect(page.getByTestId('history')).toContainText('Anna Nagar');
+  });
 });
