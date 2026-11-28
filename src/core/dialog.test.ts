@@ -5,6 +5,11 @@ import {
   stepDialog,
   submitKeypadDigits,
 } from './dialog';
+import {
+  formatHistoryItem,
+  localizeCertificate,
+  localizeDate,
+} from './strings';
 
 describe('dialog state machine — bill status flow', () => {
   it('completes bill status end-to-end in English with spoken words and confirmation', () => {
@@ -55,6 +60,8 @@ describe('dialog state machine — bill status flow', () => {
     state = r3.state;
     expect(state.step).toBe('confirm_payment');
     expect(r3.reply).toContain('640');
+    expect(r3.reply).toContain('5 டிசம்பர்');
+    expect(r3.reply).not.toContain('December');
     expect(r3.reply).toContain('UPI');
     expect(r3.ui.billCard?.name).toBe('Ravi Kumar');
   });
@@ -79,6 +86,8 @@ describe('dialog state machine — bill status flow', () => {
     state = r3.state;
     expect(state.step).toBe('confirm_payment');
     expect(r3.reply).toContain('640');
+    expect(r3.reply).toContain('5 दिसंबर');
+    expect(r3.reply).not.toContain('December');
     expect(r3.reply).toContain('UPI');
     expect(r3.ui.billCard?.amount).toBe(640);
   });
@@ -318,5 +327,59 @@ describe('dialog state machine — bill pay & certificate status & rules', () =>
       const wordCount = r.reply.trim().split(/\s+/).length;
       expect(wordCount).toBeLessThanOrEqual(15);
     }
+  });
+});
+
+describe('localization helpers — dates, certificates, and structured history', () => {
+  it('localizes due dates and Today in Tamil and Hindi', () => {
+    expect(localizeDate('5 December', 'en')).toBe('5 December');
+    expect(localizeDate('5 December', 'ta')).toBe('5 டிசம்பர்');
+    expect(localizeDate('5 December', 'hi')).toBe('5 दिसंबर');
+    expect(localizeDate('28 November', 'ta')).toBe('28 நவம்பர்');
+    expect(localizeDate('28 November', 'hi')).toBe('28 नवंबर');
+    expect(localizeDate('Today', 'ta')).toBe('இன்று');
+    expect(localizeDate('Today', 'hi')).toBe('आज');
+  });
+
+  it('localizes certificate type and statusDetail in Tamil and Hindi', () => {
+    let certState = createInitialState('ta');
+    certState = stepDialog(certState, 'சான்றிதழ் 20260202', 'ta').state;
+    const res = stepDialog(certState, 'ஆமாம்', 'ta');
+    const cert = res.ui.certificateCard!;
+    expect(cert).toBeDefined();
+
+    const taCert = localizeCertificate(cert, 'ta');
+    expect(taCert.certificateType).toBe('சாதிச் சான்றிதழ்');
+    expect(taCert.statusDetail).toContain('வட்டாட்சியர்');
+
+    const hiCert = localizeCertificate(cert, 'hi');
+    expect(hiCert.certificateType).toBe('जाति प्रमाणपत्र');
+    expect(hiCert.statusDetail).toContain('तहसीलदार');
+
+    const enCert = localizeCertificate(cert, 'en');
+    expect(enCert.certificateType).toBe('Community Certificate');
+    expect(enCert.statusDetail).toContain('Tahsildar');
+  });
+
+  it('renders structured history items dynamically in the active language', () => {
+    let state = createInitialState('ta');
+    state = stepDialog(state, '041234567890', 'ta').state;
+    state = stepDialog(state, 'ஆமாம்', 'ta').state;
+    const paidRes = stepDialog(state, 'பண்ணுங்க', 'ta');
+    state = paidRes.state;
+
+    const certRes = stepDialog(state, 'சான்றிதழ் 20260202', 'ta');
+    const finalState = stepDialog(certRes.state, 'ஆமாம்', 'ta').state;
+
+    const billItem = finalState.history.find((h) => h.type === 'bill_pay')!;
+    const certItem = finalState.history.find((h) => h.type === 'certificate_status')!;
+
+    expect(formatHistoryItem(billItem, 'ta')).toContain('கட்டப்பட்டது');
+    expect(formatHistoryItem(billItem, 'hi')).toContain('जमा हो चुका');
+    expect(formatHistoryItem(billItem, 'en')).toContain('Paid');
+
+    expect(formatHistoryItem(certItem, 'ta')).toContain('சாதிச் சான்றிதழ்');
+    expect(formatHistoryItem(certItem, 'hi')).toContain('जाति प्रमाणपत्र');
+    expect(formatHistoryItem(certItem, 'en')).toContain('Community Certificate');
   });
 });

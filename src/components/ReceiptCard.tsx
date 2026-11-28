@@ -1,5 +1,5 @@
 import { formatDigitsInGroupsOfThree } from '../core/numbers';
-import { STRINGS } from '../core/strings';
+import { localizeDate, STRINGS } from '../core/strings';
 import type { Lang, ReceiptInfo } from '../core/types';
 
 interface ReceiptCardProps {
@@ -23,7 +23,9 @@ export function ReceiptCard({ receipt, lang }: ReceiptCardProps) {
           </svg>
           {ui.receiptTitle}
         </span>
-        <span className="status-pill status-paid">{ui.paidLabel}</span>
+        <span className="status-pill status-paid">
+          {ui.paidLabel} • {localizeDate(receipt.date, lang)}
+        </span>
       </div>
 
       <div className="receipt-amount">₹{receipt.amount}</div>

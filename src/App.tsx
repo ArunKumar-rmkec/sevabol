@@ -11,7 +11,7 @@ import {
   stepDialog,
   submitKeypadDigits,
 } from './core/dialog';
-import { STRINGS } from './core/strings';
+import { formatHistoryItem, STRINGS } from './core/strings';
 import type { DialogState, DialogUI, HistoryItem, Lang, ReceiptInfo } from './core/types';
 import { isSpeechRecognitionSupported, startListening } from './speech/stt';
 import {
@@ -436,7 +436,7 @@ export function App() {
           <ul className="history-list">
             {dialogState.history.map((item) => (
               <li key={item.id} className="history-item">
-                <span>{item.summary}</span>
+                <span>{formatHistoryItem(item, activeLang)}</span>
                 <span className="history-tag">{item.timestamp}</span>
               </li>
             ))}

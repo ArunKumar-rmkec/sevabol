@@ -5,7 +5,17 @@
     "applicantName": "Ravi Kumar",
     "certificateType": "Income Certificate",
     "status": "approved",
-    "statusDetail": "Approved and ready for download at e-Sevai."
+    "statusDetail": "Approved and ready for download at e-Sevai.",
+    "translations": {
+      "ta": {
+        "certificateType": "வருமானச் சான்றிதழ்",
+        "statusDetail": "ஒப்புதல் அளிக்கப்பட்டு இ-சேவையில் பதிவிறக்கத் தயாராக உள்ளது."
+      },
+      "hi": {
+        "certificateType": "आय प्रमाणपत्र",
+        "statusDetail": "स्वीकृत है और ई-सेवा से डाउनलोड के लिए तैयार है।"
+      }
+    }
   },
   {
     "applicationNumber": "20260202",
@@ -13,7 +23,17 @@
     "applicantName": "Lakshmi Sundaram",
     "certificateType": "Community Certificate",
     "status": "pending",
-    "statusDetail": "Pending Tahsildar verification, expected in 3 days."
+    "statusDetail": "Pending Tahsildar verification, expected in 3 days.",
+    "translations": {
+      "ta": {
+        "certificateType": "சாதிச் சான்றிதழ்",
+        "statusDetail": "வட்டாட்சியர் சரிபார்ப்பில் உள்ளது; 3 நாட்களில் கிடைக்கும்."
+      },
+      "hi": {
+        "certificateType": "जाति प्रमाणपत्र",
+        "statusDetail": "तहसीलदार सत्यापन के लिए लंबित, 3 दिनों में अपेक्षित।"
+      }
+    }
   },
   {
     "applicationNumber": "20260303",
@@ -21,7 +41,17 @@
     "applicantName": "Murugan Velu",
     "certificateType": "Nativity Certificate",
     "status": "ready",
-    "statusDetail": "Ready for collection at your Taluk e-Sevai centre."
+    "statusDetail": "Ready for collection at your Taluk e-Sevai centre.",
+    "translations": {
+      "ta": {
+        "certificateType": "இருப்பிடச் சான்றிதழ்",
+        "statusDetail": "உங்கள் வட்ட இ-சேவை மையத்தில் பெற்றுக்கொள்ளத் தயாராக உள்ளது."
+      },
+      "hi": {
+        "certificateType": "निवास प्रमाणपत्र",
+        "statusDetail": "आपके तालुका ई-सेवा केंद्र पर प्राप्त करने के लिए तैयार है।"
+      }
+    }
   },
   {
     "applicationNumber": "20260404",
@@ -29,7 +59,17 @@
     "applicantName": "Meena Devi",
     "certificateType": "Senior Citizen Certificate",
     "status": "approved",
-    "statusDetail": "Approved on 24 November and signed digitally."
+    "statusDetail": "Approved on 24 November and signed digitally.",
+    "translations": {
+      "ta": {
+        "certificateType": "மூத்த குடிமக்கள் சான்றிதழ்",
+        "statusDetail": "24 நவம்பர் அன்று ஒப்புதல் அளிக்கப்பட்டு டிஜிட்டல் கையொப்பமிடப்பட்டது."
+      },
+      "hi": {
+        "certificateType": "वरिष्ठ नागरिक प्रमाणपत्र",
+        "statusDetail": "24 नवंबर को स्वीकृत और डिजिटल रूप से हस्ताक्षरित।"
+      }
+    }
   },
   {
     "applicationNumber": "20260505",
@@ -37,6 +77,16 @@
     "applicantName": "Karthik Raja",
     "certificateType": "First Graduate Certificate",
     "status": "pending",
-    "statusDetail": "Under Revenue Inspector review."
+    "statusDetail": "Under Revenue Inspector review.",
+    "translations": {
+      "ta": {
+        "certificateType": "முதல் பட்டதாரி சான்றிதழ்",
+        "statusDetail": "வருவாய் ஆய்வாளர் பரிசீலனையில் உள்ளது."
+      },
+      "hi": {
+        "certificateType": "प्रथम स्नातक प्रमाणपत्र",
+        "statusDetail": "राजस्व निरीक्षक की समीक्षा में लंबित है।"
+      }
+    }
   }
 ]

@@ -1,4 +1,8 @@
-import { STRINGS } from '../core/strings';
+import {
+  CERT_STATUS_BADGE,
+  localizeCertificate,
+  STRINGS,
+} from '../core/strings';
 import type { CertificateRecord, Lang } from '../core/types';
 
 interface CertificateCardProps {
@@ -12,14 +16,9 @@ const STATUS_CLASS: Record<CertificateRecord['status'], string> = {
   pending: 'status-pending',
 };
 
-const STATUS_BADGE: Record<Lang, Record<CertificateRecord['status'], string>> = {
-  en: { approved: 'Approved', pending: 'Pending', ready: 'Ready' },
-  ta: { approved: 'ஒப்புதல்', pending: 'நிலுவையில்', ready: 'தயார்' },
-  hi: { approved: 'स्वीकृत', pending: 'लंबित', ready: 'तैयार' },
-};
-
 export function CertificateCard({ cert, lang }: CertificateCardProps) {
   const ui = STRINGS[lang].ui;
+  const localized = localizeCertificate(cert, lang);
 
   return (
     <section
@@ -36,11 +35,11 @@ export function CertificateCard({ cert, lang }: CertificateCardProps) {
           {ui.certCardTitle}
         </span>
         <span className={`status-pill ${STATUS_CLASS[cert.status]}`}>
-          {STATUS_BADGE[lang][cert.status]}
+          {CERT_STATUS_BADGE[lang][cert.status]}
         </span>
       </div>
 
-      <div className="bill-name">{cert.certificateType}</div>
+      <div className="bill-name">{localized.certificateType}</div>
       <div className="cert-applicant">{cert.applicantName}</div>
 
       <div className="bill-metrics">
@@ -54,7 +53,7 @@ export function CertificateCard({ cert, lang }: CertificateCardProps) {
         </div>
       </div>
 
-      <p className="cert-detail">{cert.statusDetail}</p>
+      <p className="cert-detail">{localized.statusDetail}</p>
     </section>
   );
 }

@@ -11,8 +11,8 @@
   --listening: #f97316;
   --warn: #fbbf24;
   --danger: #f87171;
-  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans Tamil',
-    'Noto Sans Devanagari', sans-serif;
+  font-family: 'Noto Sans', 'Noto Sans Tamil', 'Noto Sans Devanagari', system-ui,
+    -apple-system, 'Segoe UI', Roboto, sans-serif;
 }
 
 * {
@@ -21,6 +21,8 @@
 
 body {
   margin: 0;
+  font-family: 'Noto Sans', 'Noto Sans Tamil', 'Noto Sans Devanagari', system-ui,
+    -apple-system, 'Segoe UI', Roboto, sans-serif;
   background: radial-gradient(circle at top, #132241 0%, var(--bg) 65%);
   color: var(--text);
   min-height: 100dvh;

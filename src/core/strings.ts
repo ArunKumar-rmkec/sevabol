@@ -1,4 +1,4 @@
-import type { CertificateRecord, Lang } from './types';
+import type { CertificateRecord, HistoryItem, Lang } from './types';
 
 export interface LanguageStrings {
   nativeName: string;
@@ -58,6 +58,31 @@ export interface LanguageStrings {
   };
 }
 
+const MONTH_MAP: Record<string, { ta: string; hi: string }> = {
+  January: { ta: 'ஜனவரி', hi: 'जनवरी' },
+  February: { ta: 'பிப்ரவரி', hi: 'फ़रवरी' },
+  March: { ta: 'மார்ச்', hi: 'मार्च' },
+  April: { ta: 'ஏப்ரல்', hi: 'अप्रैल' },
+  May: { ta: 'மே', hi: 'मई' },
+  June: { ta: 'ஜூன்', hi: 'जून' },
+  July: { ta: 'ஜூலை', hi: 'जुलाई' },
+  August: { ta: 'ஆகஸ்ட்', hi: 'अगस्त' },
+  September: { ta: 'செப்டம்பர்', hi: 'सितंबर' },
+  October: { ta: 'அக்டோபர்', hi: 'अक्टूबर' },
+  November: { ta: 'நவம்பர்', hi: 'नवंबर' },
+  December: { ta: 'டிசம்பர்', hi: 'दिसंबर' },
+  Today: { ta: 'இன்று', hi: 'आज' },
+};
+
+export function localizeDate(dateStr: string, lang: Lang): string {
+  if (lang === 'en') return dateStr;
+  let result = dateStr;
+  for (const [enWord, localized] of Object.entries(MONTH_MAP)) {
+    result = result.replace(new RegExp(`\\b${enWord}\\b`, 'gi'), localized[lang]);
+  }
+  return result;
+}
+
 const CERT_TYPE_MAP: Record<string, { ta: string; hi: string }> = {
   'Income Certificate': { ta: 'வருமானச் சான்றிதழ்', hi: 'आय प्रमाणपत्र' },
   'Community Certificate': { ta: 'சாதிச் சான்றிதழ்', hi: 'जाति प्रमाणपत्र' },
@@ -83,6 +108,54 @@ const CERT_STATUS_MAP: Record<CertificateRecord['status'], { en: string; ta: str
     hi: 'ई-सेवा केंद्र पर तैयार',
   },
 };
+
+export const CERT_STATUS_BADGE: Record<Lang, Record<CertificateRecord['status'], string>> = {
+  en: { approved: 'Approved', pending: 'Pending', ready: 'Ready' },
+  ta: { approved: 'ஒப்புதல்', pending: 'நிலுவையில்', ready: 'தயார்' },
+  hi: { approved: 'स्वीकृत', pending: 'लंबित', ready: 'तैयार' },
+};
+
+export function localizeCertificateType(certificateType: string, lang: Lang): string {
+  if (lang === 'en') return certificateType;
+  return CERT_TYPE_MAP[certificateType]?.[lang] ?? certificateType;
+}
+
+export function localizeCertificate(
+  cert: CertificateRecord,
+  lang: Lang,
+): { certificateType: string; statusDetail: string } {
+  if (lang === 'en') {
+    return {
+      certificateType: cert.certificateType,
+      statusDetail: cert.statusDetail,
+    };
+  }
+  const translated = cert.translations?.[lang];
+  return {
+    certificateType:
+      translated?.certificateType ?? localizeCertificateType(cert.certificateType, lang),
+    statusDetail: translated?.statusDetail ?? CERT_STATUS_MAP[cert.status][lang],
+  };
+}
+
+export function formatHistoryItem(item: HistoryItem, lang: Lang): string {
+  if (
+    (item.type === 'bill_status' || item.type === 'bill_pay') &&
+    item.name !== undefined &&
+    item.amount !== undefined
+  ) {
+    const statusLabel = item.paid
+      ? STRINGS[lang].ui.paidLabel
+      : STRINGS[lang].ui.unpaidLabel;
+    return `${item.name} • ₹${item.amount} (${statusLabel})`;
+  }
+  if (item.type === 'certificate_status' && item.certificateType && item.certStatus) {
+    const certLabel = localizeCertificateType(item.certificateType, lang);
+    const statusLabel = CERT_STATUS_BADGE[lang][item.certStatus];
+    return `${certLabel} • ${statusLabel}`;
+  }
+  return item.summary ?? '';
+}
 
 export const STRINGS: Record<Lang, LanguageStrings> = {
   en: {
@@ -171,11 +244,11 @@ export const STRINGS: Record<Lang, LanguageStrings> = {
     confirmNumber: (grouped) => `உங்கள் எண் ${grouped}. இது சரியா?`,
     consumerNotFound: 'இந்த எண் கிடைக்கவில்லை. வேறு 12 இலக்க எண் சொல்லுங்கள்.',
     billStatusUnpaid: (name, amount, dueDate) =>
-      `${name} பில் ₹${amount}, கடைசி தேதி ${dueDate}, கட்டவில்லை. UPI மூலம் கட்டலாமா?`,
+      `${name} பில் ₹${amount}, கடைசி தேதி ${localizeDate(dueDate, 'ta')}, கட்டவில்லை. UPI மூலம் கட்டலாமா?`,
     billStatusPaid: (name, amount) =>
       `${name} பில் ₹${amount} ஏற்கனவே கட்டப்பட்டது. வேறு உதவி?`,
     confirmPayment: (amount, dueDate) =>
-      `உங்கள் பில் ₹${amount}, கடைசி தேதி ${dueDate}. UPI மூலம் கட்டலாமா?`,
+      `உங்கள் பில் ₹${amount}, கடைசி தேதி ${localizeDate(dueDate, 'ta')}. UPI மூலம் கட்டலாமா?`,
     paymentSuccess: (amount) =>
       `கட்டப்பட்டது. ₹${amount}. SMS ரசீது அனுப்பப்பட்டது. வேறு உதவி?`,
     paymentCancelled: 'பணம் கட்டுவது ரத்து செய்யப்பட்டது. வேறு உதவி?',
@@ -245,11 +318,11 @@ export const STRINGS: Record<Lang, LanguageStrings> = {
     confirmNumber: (grouped) => `आपका नंबर ${grouped} है। क्या यह सही है?`,
     consumerNotFound: 'यह नंबर नहीं मिला। कृपया दूसरा 12 अंकों का नंबर बताएं।',
     billStatusUnpaid: (name, amount, dueDate) =>
-      `${name} का बिल ₹${amount} बाकी, अंतिम तिथि ${dueDate}। UPI से भर दूँ?`,
+      `${name} का बिल ₹${amount} बाकी, अंतिम तिथि ${localizeDate(dueDate, 'hi')}। UPI से भर दूँ?`,
     billStatusPaid: (name, amount) =>
       `${name} का ₹${amount} बिल जमा हो चुका है। और कुछ?`,
     confirmPayment: (amount, dueDate) =>
-      `आपका बिल ₹${amount} है, अंतिम तिथि ${dueDate}। UPI से भर दूँ?`,
+      `आपका बिल ₹${amount} है, अंतिम तिथि ${localizeDate(dueDate, 'hi')}। UPI से भर दूँ?`,
     paymentSuccess: (amount) =>
       `₹${amount} जमा हो गया। SMS रसीद भेज दी है। और कुछ?`,
     paymentCancelled: 'भुगतान रद्द कर दिया गया। और कुछ?',

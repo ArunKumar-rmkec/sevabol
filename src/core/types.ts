@@ -25,6 +25,11 @@ export interface ConsumerRecord {
   paid: boolean;
 }
 
+export interface CertificateTranslations {
+  certificateType: string;
+  statusDetail: string;
+}
+
 export interface CertificateRecord {
   applicationNumber: string;
   mobile: string;
@@ -32,13 +37,19 @@ export interface CertificateRecord {
   certificateType: string;
   status: 'approved' | 'pending' | 'ready';
   statusDetail: string;
+  translations?: Partial<Record<Exclude<Lang, 'en'>, CertificateTranslations>>;
 }
 
 export interface HistoryItem {
   id: string;
   type: 'bill_status' | 'bill_pay' | 'certificate_status';
-  summary: string;
   timestamp: string;
+  name?: string;
+  amount?: number;
+  paid?: boolean;
+  certificateType?: string;
+  certStatus?: CertificateRecord['status'];
+  summary?: string;
 }
 
 export interface ReceiptInfo {

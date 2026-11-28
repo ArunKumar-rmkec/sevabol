@@ -1,5 +1,5 @@
 import { formatDigitsInGroupsOfThree } from '../core/numbers';
-import { STRINGS } from '../core/strings';
+import { localizeDate, STRINGS } from '../core/strings';
 import type { ConsumerRecord, Lang } from '../core/types';
 
 interface BillCardProps {
@@ -34,7 +34,7 @@ export function BillCard({ bill, lang }: BillCardProps) {
         </div>
         <div>
           <span className="metric-label">{ui.dueLabel}</span>
-          <span className="metric-value">{bill.dueDate}</span>
+          <span className="metric-value">{localizeDate(bill.dueDate, lang)}</span>
         </div>
       </div>
     </section>

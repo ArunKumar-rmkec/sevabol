@@ -335,7 +335,9 @@ export function stepDialog(
       const historyItem = {
         id: `bill-${consumer.consumerNumber}-${baseState.history.length + 1}`,
         type: 'bill_status' as const,
-        summary: `${consumer.name} • ₹${consumer.amount} (${isPaid ? s.ui.paidLabel : s.ui.unpaidLabel})`,
+        name: consumer.name,
+        amount: consumer.amount,
+        paid: isPaid,
         timestamp: `#${baseState.history.length + 1}`,
       };
 
@@ -418,7 +420,9 @@ export function stepDialog(
       const historyItem = {
         id: `pay-${consumer.consumerNumber}-${baseState.history.length + 1}`,
         type: 'bill_pay' as const,
-        summary: `${consumer.name} • ₹${consumer.amount} (${s.ui.paidLabel})`,
+        name: consumer.name,
+        amount: consumer.amount,
+        paid: true,
         timestamp: `#${baseState.history.length + 1}`,
       };
 
@@ -551,7 +555,8 @@ export function stepDialog(
       const historyItem = {
         id: `cert-${cert.applicationNumber}-${baseState.history.length + 1}`,
         type: 'certificate_status' as const,
-        summary: `${cert.certificateType} • ${cert.status}`,
+        certificateType: cert.certificateType,
+        certStatus: cert.status,
         timestamp: `#${baseState.history.length + 1}`,
       };
 
