@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'sevabol-v2-20261128';
+const CACHE_VERSION = 'sevabol-v3-20261128';
 const BASE_PATH = '/sevabol/';
 
 const APP_SHELL_ASSETS = [
@@ -10,9 +10,18 @@ const APP_SHELL_ASSETS = [
   `${BASE_PATH}icons/icon-512-maskable.png`,
 ];
 
+// Only main JS and CSS bundles are injected here; fonts are runtime-cached on first use.
 const BUILD_ASSETS = /* __PRECACHE_ASSETS__ */ [];
 
 const PRECACHE_URLS = Array.from(new Set([...APP_SHELL_ASSETS, ...BUILD_ASSETS]));
+
+function isFontAsset(url) {
+  return (
+    url.origin === self.location.origin &&
+    url.pathname.startsWith(`${BASE_PATH}assets/`) &&
+    /\.(?:woff2|woff)$/i.test(url.pathname)
+  );
+}
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -47,34 +56,33 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
 
   event.respondWith(
-    caches.match(request).then((cached) => {
+    caches.match(request).then(async (cached) => {
       if (cached) return cached;
 
-      return fetch(request)
-        .then((response) => {
-          if (
-            response &&
-            response.ok &&
-            response.type === 'basic'
-          ) {
-            const copy = response.clone();
-            void caches
-              .open(CACHE_VERSION)
-              .then((cache) => cache.put(request, copy));
-          }
-          return response;
-        })
-        .catch(async () => {
-          if (request.mode === 'navigate') {
-            return (
-              (await caches.match(`${BASE_PATH}index.html`)) ||
-              (await caches.match(BASE_PATH)) ||
-              Response.error()
-            );
-          }
-          const ignoreSearchMatch = await caches.match(request, { ignoreSearch: true });
-          return ignoreSearchMatch || Response.error();
-        });
+      try {
+        const response = await fetch(request);
+        if (
+          response &&
+          response.ok &&
+          response.type === 'basic' &&
+          (isFontAsset(url) || url.pathname.startsWith(BASE_PATH))
+        ) {
+          const copy = response.clone();
+          const cache = await caches.open(CACHE_VERSION);
+          await cache.put(request, copy);
+        }
+        return response;
+      } catch {
+        if (request.mode === 'navigate') {
+          return (
+            (await caches.match(`${BASE_PATH}index.html`)) ||
+            (await caches.match(BASE_PATH)) ||
+            Response.error()
+          );
+        }
+        const ignoreSearchMatch = await caches.match(request, { ignoreSearch: true });
+        return ignoreSearchMatch || Response.error();
+      }
     }),
   );
 });

@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 test.describe('PWA offline & manifest checks', () => {
-  test('registers service worker, precaches assets, and loads offline on reload', async ({
+  test('registers service worker, slims precache to app shell, runtime-caches fonts, and loads offline', async ({
     context,
     page,
   }) => {
@@ -15,12 +15,45 @@ test.describe('PWA offline & manifest checks', () => {
     });
     expect(swReady).toBe(true);
 
-    // Ensure the page is controlled by the service worker before going offline
+    // Ensure the page is controlled by the service worker before checking caches/offline
     await page.reload();
     const hasController = await page.evaluate(() =>
       Boolean(navigator.serviceWorker.controller),
     );
     expect(hasController).toBe(true);
+
+    // Verify sw.js bumps CACHE_VERSION and precaches only JS/CSS build assets (no font subsets)
+    const swSource = await page.evaluate(async () => {
+      const res = await fetch('./sw.js');
+      return res.text();
+    });
+    expect(swSource).toContain("CACHE_VERSION = 'sevabol-v3-");
+    const buildAssetsMatch = swSource.match(/const BUILD_ASSETS = (\[.*?\]);/);
+    expect(buildAssetsMatch).not.toBeNull();
+    const precachedBuildAssets = JSON.parse(buildAssetsMatch![1]) as string[];
+    expect(precachedBuildAssets.length).toBe(2);
+    expect(precachedBuildAssets.some((a) => a.endsWith('.js'))).toBe(true);
+    expect(precachedBuildAssets.some((a) => a.endsWith('.css'))).toBe(true);
+    expect(precachedBuildAssets.some((a) => /\.(?:woff2?|woff)$/i.test(a))).toBe(false);
+
+    // Verify cache contains app shell + only runtime-used fonts (far fewer than all 112 font files)
+    const cachedInfo = await page.evaluate(async () => {
+      const keys = await caches.keys();
+      const v3Key = keys.find((k) => k.startsWith('sevabol-v3-'));
+      if (!v3Key) return { v3Key: null, urls: [] as string[] };
+      const cache = await caches.open(v3Key);
+      const reqs = await cache.keys();
+      return { v3Key, urls: reqs.map((r) => new URL(r.url).pathname) };
+    });
+    expect(cachedInfo.v3Key).not.toBeNull();
+    expect(cachedInfo.urls).toContain('/sevabol/index.html');
+    expect(cachedInfo.urls).toContain('/sevabol/manifest.webmanifest');
+    expect(cachedInfo.urls).toContain('/sevabol/icons/icon-192.png');
+    expect(cachedInfo.urls.some((u) => u.endsWith('.js'))).toBe(true);
+    expect(cachedInfo.urls.some((u) => u.endsWith('.css'))).toBe(true);
+    const cachedFonts = cachedInfo.urls.filter((u) => /\.(?:woff2?|woff)$/i.test(u));
+    expect(cachedFonts.length).toBeGreaterThan(0);
+    expect(cachedFonts.length).toBeLessThan(20);
 
     await context.setOffline(true);
     await page.reload();

@@ -14,7 +14,7 @@ if (!fs.existsSync(swPath)) {
 const assets = fs.existsSync(assetsDir)
   ? fs
       .readdirSync(assetsDir, { withFileTypes: true })
-      .filter((entry) => entry.isFile())
+      .filter((entry) => entry.isFile() && /\.(?:js|css)$/i.test(entry.name))
       .map((entry) => `/sevabol/assets/${entry.name}`)
       .sort()
   : [];
