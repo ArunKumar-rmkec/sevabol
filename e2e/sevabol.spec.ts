@@ -282,4 +282,46 @@ test.describe('SevaBol V2 E2E flows', () => {
     await expect(page.getByTestId('engine-trace')).toContainText('041234567890');
     await expect(page.getByTestId('engine-trace')).toContainText('confirm_consumer_number');
   });
+
+  test('(h) accessibility: aria-live, status role, aria-labels on buttons, and large-text toggle (~1.3x)', async ({
+    page,
+  }) => {
+    await installSpeechMock(page, { supported: false, speakDurationMs: 40 });
+    await page.addInitScript(() => {
+      window.localStorage.setItem('sevabol_lang_v1', 'ta');
+    });
+
+    await page.goto('./?demo=1');
+
+    // Reply caption container has aria-live="polite" and listening hint has role="status"
+    await expect(page.locator('.reply-card')).toHaveAttribute('aria-live', 'polite');
+    await expect(page.getByTestId('mic-status')).toHaveAttribute('role', 'status');
+    await expect(page.getByTestId('mic-button')).toHaveAttribute('aria-pressed', 'false');
+
+    // Every visible button has a non-empty aria-label
+    const missingLabels = await page.evaluate(() => {
+      const buttons = Array.from(document.querySelectorAll('button'));
+      return buttons
+        .filter((btn) => !(btn.getAttribute('aria-label') || '').trim())
+        .map((btn) => btn.outerHTML);
+    });
+    expect(missingLabels).toEqual([]);
+
+    // Large-text toggle scales reply caption text ~1.3x and persists in localStorage
+    const replyEl = page.getByTestId('reply');
+    const baseSize = await replyEl.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+
+    const toggle = page.getByTestId('large-text-toggle');
+    await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+
+    const largeSize = await replyEl.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+    expect(largeSize / baseSize).toBeGreaterThanOrEqual(1.25);
+    expect(largeSize / baseSize).toBeLessThanOrEqual(1.4);
+
+    // Persists across reload
+    await page.reload();
+    await expect(page.getByTestId('large-text-toggle')).toHaveAttribute('aria-pressed', 'true');
+  });
 });

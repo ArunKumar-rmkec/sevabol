@@ -45,20 +45,30 @@ export function Keypad({ lang, maxLength, onSubmit }: KeypadProps) {
         {digits ? formatDigitsInGroupsOfThree(digits) : '— — — —'}
       </div>
       <div className="keypad-grid">
-        {KEYS.map((key) => (
-          <button
-            key={key}
-            type="button"
-            className={`keypad-btn ${key === 'C' || key === '⌫' ? 'keypad-btn-alt' : ''}`}
-            onClick={() => handleKey(key)}
-          >
-            {key}
-          </button>
-        ))}
+        {KEYS.map((key) => {
+          const ariaLabel =
+            key === 'C'
+              ? ui.keypadClear
+              : key === '⌫'
+                ? ui.keypadBackspace
+                : key;
+          return (
+            <button
+              key={key}
+              type="button"
+              className={`keypad-btn ${key === 'C' || key === '⌫' ? 'keypad-btn-alt' : ''}`}
+              aria-label={ariaLabel}
+              onClick={() => handleKey(key)}
+            >
+              {key}
+            </button>
+          );
+        })}
       </div>
       <button
         type="button"
         className="keypad-submit"
+        aria-label={ui.keypadSubmit}
         disabled={digits.length === 0}
         onClick={handleSubmit}
       >

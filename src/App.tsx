@@ -40,6 +40,16 @@ const HISTORY_STORAGE_KEY = 'sevabol_history_v1';
 const PAID_STORAGE_KEY = 'sevabol_paid_v1';
 const HANDS_FREE_STORAGE_KEY = 'sevabol_hands_free_v1';
 const LANG_STORAGE_KEY = 'sevabol_lang_v1';
+const LARGE_TEXT_STORAGE_KEY = 'sevabol_large_text_v1';
+
+function loadLargeText(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.localStorage.getItem(LARGE_TEXT_STORAGE_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
 
 function loadSavedLang(): Lang | null {
   if (typeof window === 'undefined') return null;
@@ -102,6 +112,7 @@ export function App() {
   const initialSavedLang = useMemo(() => loadSavedLang(), []);
   const [selectedLang, setSelectedLang] = useState<Lang | null>(initialSavedLang);
   const [handsFree, setHandsFree] = useState<boolean>(() => loadHandsFree());
+  const [largeText, setLargeText] = useState<boolean>(() => loadLargeText());
   const [dialogState, setDialogState] = useState<DialogState>(() => ({
     ...createInitialState(initialSavedLang ?? 'en'),
     history: loadStoredArray<HistoryItem>(HISTORY_STORAGE_KEY),
@@ -173,6 +184,15 @@ export function App() {
       // Ignore storage errors
     }
   }, [handsFree]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      window.localStorage.setItem(LARGE_TEXT_STORAGE_KEY, String(largeText));
+    } catch {
+      // Ignore storage errors
+    }
+  }, [largeText]);
 
   useEffect(() => {
     const checkVoice = () => {
@@ -608,6 +628,7 @@ export function App() {
       <LanguagePicker
         isDemoMode={isDemoMode}
         handsFree={handsFree}
+        largeText={largeText}
         onSelect={handleSelectLanguage}
       />
     );
@@ -632,7 +653,10 @@ export function App() {
   const showTextInput = isDemoMode || micError !== null || (!sttSupported && !isDemoMode);
 
   return (
-    <main className="app-shell">
+    <main
+      className={`app-shell ${largeText ? 'large-text' : ''}`}
+      data-large-text={largeText ? 'true' : 'false'}
+    >
       <header className="top-bar">
         <div className="top-brand">
           <span className="brand-dot" aria-hidden="true" />
@@ -643,6 +667,18 @@ export function App() {
         </div>
 
         <div className="top-controls">
+          <button
+            type="button"
+            data-testid="large-text-toggle"
+            className={`a11y-toggle ${largeText ? 'a11y-toggle-on' : ''}`}
+            onClick={() => setLargeText((prev) => !prev)}
+            aria-pressed={largeText}
+            aria-label={largeText ? s.ui.largeTextOn : s.ui.largeTextOff}
+            title={largeText ? s.ui.largeTextOn : s.ui.largeTextOff}
+          >
+            <span aria-hidden="true">A+</span>
+          </button>
+
           <button
             type="button"
             data-testid="hands-free-toggle"
@@ -677,6 +713,8 @@ export function App() {
                 type="button"
                 data-testid={`lang-${code}`}
                 className={`lang-pill ${activeLang === code ? 'lang-pill-active' : ''}`}
+                aria-pressed={activeLang === code}
+                aria-label={`${s.ui.changeLang}: ${STRINGS[code].nativeName}`}
                 onClick={() => handleSwitchLanguage(code)}
               >
                 {code === 'ta' ? 'தமிழ்' : code === 'hi' ? 'हिन्दी' : 'EN'}
@@ -711,8 +749,8 @@ export function App() {
         </div>
       )}
 
-      <section className="captions-area" aria-live="polite">
-        <div className="caption-card reply-card">
+      <section className="captions-area">
+        <div className="caption-card reply-card" aria-live="polite">
           <div className="caption-header">
             <span className="caption-label">{s.ui.sevaBol}</span>
             <button
@@ -803,7 +841,12 @@ export function App() {
             placeholder={s.ui.demoPlaceholder}
             aria-label={s.ui.demoPlaceholder}
           />
-          <button type="submit" className="demo-send" data-testid="demo-send">
+          <button
+            type="submit"
+            className="demo-send"
+            data-testid="demo-send"
+            aria-label={s.ui.demoSend}
+          >
             {s.ui.demoSend}
           </button>
         </form>
@@ -838,7 +881,7 @@ export function App() {
             <line x1="12" y1="19" x2="12" y2="22" />
           </svg>
         </button>
-        <p className="mic-hint">
+        <p className="mic-hint" role="status" aria-live="polite" data-testid="mic-status">
           {isListening
             ? s.ui.listening
             : isSpeaking
@@ -858,6 +901,7 @@ export function App() {
             <button
               type="button"
               className="history-clear-btn"
+              aria-label={s.ui.clearHistory}
               onClick={handleClearHistory}
             >
               {s.ui.clearHistory}

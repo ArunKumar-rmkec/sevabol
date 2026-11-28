@@ -45,6 +45,7 @@ export function UpiModal({ receipt, lang, onComplete }: UpiModalProps) {
         type="button"
         className="upi-confirm-btn"
         data-testid="upi-confirm"
+        aria-label={ui.upiConfirmBtn}
         onClick={onComplete}
       >
         {ui.upiConfirmBtn}

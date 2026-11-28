@@ -93,6 +93,7 @@ export function MicErrorBanner({ errorCode, lang, onRetry }: MicErrorBannerProps
           type="button"
           className="mic-error-retry"
           data-testid="mic-error-retry"
+          aria-label={s.ui.micErrorRetry}
           onClick={onRetry}
         >
           {s.ui.micErrorRetry}

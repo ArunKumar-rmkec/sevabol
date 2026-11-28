@@ -15,6 +15,7 @@ import { MicErrorBanner } from './MicErrorBanner';
 interface LanguagePickerProps {
   isDemoMode: boolean;
   handsFree: boolean;
+  largeText?: boolean;
   onSelect: (lang: Lang) => void;
 }
 
@@ -50,7 +51,12 @@ const LANGUAGES: Array<{
   },
 ];
 
-export function LanguagePicker({ isDemoMode, handsFree, onSelect }: LanguagePickerProps) {
+export function LanguagePicker({
+  isDemoMode,
+  handsFree,
+  largeText = false,
+  onSelect,
+}: LanguagePickerProps) {
   const [voicePhase, setVoicePhase] = useState<'idle' | 'speaking' | 'listening'>('idle');
   const [heardText, setHeardText] = useState('');
   const [demoText, setDemoText] = useState('');
@@ -267,7 +273,7 @@ export function LanguagePicker({ isDemoMode, handsFree, onSelect }: LanguagePick
   };
 
   return (
-    <main className="app-shell picker-shell">
+    <main className={`app-shell picker-shell ${largeText ? 'large-text' : ''}`}>
       <header className="brand-header">
         <div className="brand-logo" aria-hidden="true">
           <svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" strokeWidth="2.2">
@@ -291,6 +297,7 @@ export function LanguagePicker({ isDemoMode, handsFree, onSelect }: LanguagePick
               voicePhase === 'listening' ? 'picker-voice-listening' : 'picker-voice-speaking'
             }`}
             data-testid="picker-voice-status"
+            role="status"
             aria-live="polite"
           >
             <span className="picker-voice-dot" aria-hidden="true" />
@@ -326,6 +333,7 @@ export function LanguagePicker({ isDemoMode, handsFree, onSelect }: LanguagePick
               type="button"
               data-testid={`lang-${item.code}`}
               className="lang-card"
+              aria-label={`${item.native} (${item.english})`}
               onClick={() => chooseLanguage(item.code)}
             >
               <span className="lang-icon" aria-hidden="true">
@@ -355,7 +363,12 @@ export function LanguagePicker({ isDemoMode, handsFree, onSelect }: LanguagePick
               placeholder="தமிழ், हिन्दी, or English…"
               aria-label="Type your language choice"
             />
-            <button type="submit" className="demo-send" data-testid="demo-send">
+            <button
+              type="submit"
+              className="demo-send"
+              data-testid="demo-send"
+              aria-label="Go"
+            >
               Go
             </button>
           </form>

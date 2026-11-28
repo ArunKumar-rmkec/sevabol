@@ -82,6 +82,7 @@ export interface LanguageStrings {
     keypadTitle: string;
     keypadSubmit: string;
     keypadClear: string;
+    keypadBackspace: string;
     demoPlaceholder: string;
     demoSend: string;
     upiTitle: string;
@@ -105,6 +106,8 @@ export interface LanguageStrings {
     stepEngineLabel: string;
     stepReplyLabel: string;
     samplesLabel: string;
+    largeTextOn: string;
+    largeTextOff: string;
     handsFreeLabel: string;
     handsFreeOn: string;
     handsFreeOff: string;
@@ -344,6 +347,7 @@ export const STRINGS: Record<Lang, LanguageStrings> = {
       keypadTitle: 'Enter Number',
       keypadSubmit: 'Submit',
       keypadClear: 'Clear',
+      keypadBackspace: 'Backspace',
       demoPlaceholder: 'Type what you would say…',
       demoSend: 'Send',
       upiTitle: 'UPI Payment',
@@ -367,6 +371,8 @@ export const STRINGS: Record<Lang, LanguageStrings> = {
       stepEngineLabel: 'Intent & Number Engine',
       stepReplyLabel: 'Spoken Reply',
       samplesLabel: 'Try sample phrases',
+      largeTextOn: 'Large text on',
+      largeTextOff: 'Large text off',
       handsFreeLabel: 'Hands-free',
       handsFreeOn: 'Hands-free on',
       handsFreeOff: 'Hands-free off',
@@ -468,6 +474,7 @@ export const STRINGS: Record<Lang, LanguageStrings> = {
       keypadTitle: 'எண்ணை உள்ளிடவும்',
       keypadSubmit: 'சமர்ப்பி',
       keypadClear: 'அழி',
+      keypadBackspace: 'பின் அழி',
       demoPlaceholder: 'நீங்கள் பேசுவதை இங்கே தட்டச்சு செய்யுங்கள்…',
       demoSend: 'அனுப்பு',
       upiTitle: 'UPI பணம் செலுத்தல்',
@@ -491,6 +498,8 @@ export const STRINGS: Record<Lang, LanguageStrings> = {
       stepEngineLabel: 'சொல் & எண் பகுப்பாய்வு',
       stepReplyLabel: 'குரல் பதில்',
       samplesLabel: 'மாதிரி வாக்கியங்கள்',
+      largeTextOn: 'பெரிய எழுத்து: இயக்கம்',
+      largeTextOff: 'பெரிய எழுத்து: நிறுத்தம்',
       handsFreeLabel: 'தானியங்கி',
       handsFreeOn: 'தானியங்கி: இயக்கம்',
       handsFreeOff: 'தானியங்கி: நிறுத்தம்',
@@ -592,6 +601,7 @@ export const STRINGS: Record<Lang, LanguageStrings> = {
       keypadTitle: 'नंबर दर्ज करें',
       keypadSubmit: 'भेजें',
       keypadClear: 'मिटाएं',
+      keypadBackspace: 'पीछे मिटाएं',
       demoPlaceholder: 'जो बोलना है यहाँ लिखें…',
       demoSend: 'भेजें',
       upiTitle: 'UPI भुगतान',
@@ -615,6 +625,8 @@ export const STRINGS: Record<Lang, LanguageStrings> = {
       stepEngineLabel: 'इरादा और अंक इंजन',
       stepReplyLabel: 'आवाज़ में जवाब',
       samplesLabel: 'नमूना वाक्य आज़माएँ',
+      largeTextOn: 'बड़ा टेक्स्ट चालू',
+      largeTextOff: 'बड़ा टेक्स्ट बंद',
       handsFreeLabel: 'हैंड्स-फ़्री',
       handsFreeOn: 'हैंड्स-फ़्री चालू',
       handsFreeOff: 'हैंड्स-फ़्री बंद',
