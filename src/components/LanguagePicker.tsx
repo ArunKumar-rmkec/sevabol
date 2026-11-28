@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { detectLanguageChoice } from '../core/langDetect';
-import type { Lang } from '../core/types';
+import { mapRecognitionError } from '../core/strings';
+import type { Lang, MicErrorCode } from '../core/types';
 import { playListenBeep } from '../speech/audio';
 import { isSpeechRecognitionSupported, startListening } from '../speech/stt';
 import { speakMultilingualPrompt } from '../speech/tts';
+import { MicErrorBanner } from './MicErrorBanner';
 
 interface LanguagePickerProps {
   isDemoMode: boolean;
@@ -48,7 +50,8 @@ export function LanguagePicker({ isDemoMode, handsFree, onSelect }: LanguagePick
   const [heardText, setHeardText] = useState('');
   const [demoText, setDemoText] = useState('');
   const [demoHint, setDemoHint] = useState('');
-  const [sttUnsupported, setSttUnsupported] = useState(false);
+  const [pickerError, setPickerError] = useState<MicErrorCode | null>(null);
+  const [retryToken, setRetryToken] = useState(0);
 
   const attemptRef = useRef(0);
   const disposedRef = useRef(false);
@@ -95,7 +98,7 @@ export function LanguagePicker({ isDemoMode, handsFree, onSelect }: LanguagePick
 
     const sttOk = isSpeechRecognitionSupported();
     if (!sttOk && !isDemoMode) {
-      setSttUnsupported(true);
+      setPickerError('unsupported');
     }
 
     const startPromptRound = () => {
@@ -114,7 +117,7 @@ export function LanguagePicker({ isDemoMode, handsFree, onSelect }: LanguagePick
           if (!isSpeechRecognitionSupported()) {
             setVoicePhase('idle');
             if (!isDemoMode) {
-              setSttUnsupported(true);
+              setPickerError('unsupported');
             }
             return;
           }
@@ -196,15 +199,20 @@ export function LanguagePicker({ isDemoMode, handsFree, onSelect }: LanguagePick
                 setVoicePhase('idle');
 
                 if (code === 'not-supported') {
-                  setSttUnsupported(true);
+                  setPickerError('unsupported');
                   return;
                 }
-                if (code === 'no-speech' || code === 'aborted') {
+                const mapped = mapRecognitionError(code);
+                if (mapped === 'no-speech') {
                   if (attemptRef.current === 0) {
                     attemptRef.current = 1;
                     startPromptRound();
+                  } else {
+                    setPickerError('no-speech');
                   }
+                  return;
                 }
+                setPickerError(mapped);
               },
               onEnd: () => {
                 if (!disposedRef.current && !roundSettled) {
@@ -224,7 +232,7 @@ export function LanguagePicker({ isDemoMode, handsFree, onSelect }: LanguagePick
       disposedRef.current = true;
       cleanupVoice();
     };
-  }, [chooseLanguage, cleanupVoice, handsFree, isDemoMode]);
+  }, [chooseLanguage, cleanupVoice, handsFree, isDemoMode, retryToken]);
 
   const handleDemoSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -282,6 +290,17 @@ export function LanguagePicker({ isDemoMode, handsFree, onSelect }: LanguagePick
           </p>
         )}
 
+        {pickerError && (
+          <MicErrorBanner
+            errorCode={pickerError}
+            lang="en"
+            onRetry={() => {
+              setPickerError(null);
+              setRetryToken((n) => n + 1);
+            }}
+          />
+        )}
+
         <div className="lang-grid">
           {LANGUAGES.map((item) => (
             <button
@@ -306,7 +325,7 @@ export function LanguagePicker({ isDemoMode, handsFree, onSelect }: LanguagePick
         </div>
       </section>
 
-      {(isDemoMode || sttUnsupported) && (
+      {(isDemoMode || pickerError !== null) && (
         <div className="picker-demo-wrap">
           <form className="demo-bar" onSubmit={handleDemoSubmit}>
             <input

@@ -3,6 +3,7 @@ import { BillCard } from './components/BillCard';
 import { CertificateCard } from './components/CertificateCard';
 import { Keypad } from './components/Keypad';
 import { LanguagePicker } from './components/LanguagePicker';
+import { MicErrorBanner } from './components/MicErrorBanner';
 import { ReceiptCard } from './components/ReceiptCard';
 import { UpiModal } from './components/UpiModal';
 import {
@@ -11,13 +12,21 @@ import {
   stepDialog,
   submitKeypadDigits,
 } from './core/dialog';
-import { formatHistoryItem, STRINGS } from './core/strings';
-import type { DialogState, DialogUI, HistoryItem, Lang, ReceiptInfo } from './core/types';
+import { formatHistoryItem, mapRecognitionError, STRINGS } from './core/strings';
+import type {
+  DialogState,
+  DialogUI,
+  HistoryItem,
+  Lang,
+  MicErrorCode,
+  ReceiptInfo,
+} from './core/types';
 import { playListenBeep } from './speech/audio';
 import { isSpeechRecognitionSupported, startListening } from './speech/stt';
 import {
   isVoiceAvailableForLang,
   speakForReply,
+  speakText,
   stopSpeaking,
   subscribeVoicesChanged,
 } from './speech/tts';
@@ -103,7 +112,11 @@ export function App() {
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [voiceAvailable, setVoiceAvailable] = useState(true);
   const [demoText, setDemoText] = useState('');
-  const [micError, setMicError] = useState<string | null>(null);
+  const [micError, setMicError] = useState<MicErrorCode | null>(() =>
+    initialSavedLang && !isDemoMode && !isSpeechRecognitionSupported()
+      ? 'unsupported'
+      : null,
+  );
   const [upiPendingReceipt, setUpiPendingReceipt] = useState<ReceiptInfo | null>(null);
   const [pendingSuccessReply, setPendingSuccessReply] = useState<{
     text: string;
@@ -119,6 +132,7 @@ export function App() {
   const isListeningRef = useRef(false);
   const consecutiveSilenceRef = useRef(0);
   const expectsAnswerRef = useRef(true);
+  const spokenUnsupportedRef = useRef(false);
 
   const stateRef = useRef(dialogState);
   stateRef.current = dialogState;
@@ -126,6 +140,8 @@ export function App() {
   handsFreeRef.current = handsFree;
   const upiPendingRef = useRef(upiPendingReceipt);
   upiPendingRef.current = upiPendingReceipt;
+  const micErrorRef = useRef(micError);
+  micErrorRef.current = micError;
 
   const activeLang: Lang = selectedLang ?? dialogState.lang;
   const activeLangRef = useRef(activeLang);
@@ -194,43 +210,76 @@ export function App() {
   }, [clearSilenceTimer, stopActiveListening, stopAllSpeechAndPending]);
 
   const speakReplyRef = useRef<
-    (text: string, lang: Lang, expectsAnswer?: boolean) => void
+    (text: string, lang: Lang, expectsAnswer?: boolean, spokenOverride?: string) => void
   >(() => {});
   const processUtteranceRef = useRef<(utterance: string) => void>(() => {});
 
-  const handleSilentRound = useCallback(() => {
-    consecutiveSilenceRef.current += 1;
-    const current = stateRef.current;
-    const silenceResult = handleSilence(current, current.lang);
-    setDialogState(silenceResult.state);
-
-    if (consecutiveSilenceRef.current >= 2) {
-      // Stop auto-listening after 2 consecutive silent/no-speech rounds
-      expectsAnswerRef.current = false;
-      if (silenceResult.reply && silenceResult.state.step === 'anything_else') {
-        setReply(silenceResult.reply);
-      }
-      return;
-    }
-
-    if (silenceResult.reply) {
-      setReply(silenceResult.reply);
-      speakReplyRef.current(
-        silenceResult.reply,
-        silenceResult.state.lang,
-        silenceResult.expectsAnswer ?? true,
-      );
-    }
+  const speakErrorOnce = useCallback((code: MicErrorCode, lang: Lang) => {
+    const speech = STRINGS[lang].micErrors[code].speech;
+    if (!speech) return;
+    speakText(speech, lang, {
+      onStart: () => {
+        isSpeakingRef.current = true;
+        setIsSpeaking(true);
+      },
+      onEnd: () => {
+        isSpeakingRef.current = false;
+        setIsSpeaking(false);
+      },
+    });
   }, []);
 
+  const handleSilentRound = useCallback(
+    (fromNoSpeech = false) => {
+      consecutiveSilenceRef.current += 1;
+      const current = stateRef.current;
+      const silenceResult = handleSilence(current, current.lang);
+      setDialogState(silenceResult.state);
+
+      if (fromNoSpeech) {
+        setMicError('no-speech');
+      }
+
+      if (consecutiveSilenceRef.current >= 2) {
+        // Stop auto-listening after 2 consecutive silent/no-speech rounds
+        expectsAnswerRef.current = false;
+        if (fromNoSpeech) {
+          speakErrorOnce('no-speech', silenceResult.state.lang);
+        }
+        if (silenceResult.reply && silenceResult.state.step === 'anything_else') {
+          setReply(silenceResult.reply);
+        }
+        return;
+      }
+
+      if (silenceResult.reply) {
+        setReply(silenceResult.reply);
+        const spokenText = fromNoSpeech
+          ? `${STRINGS[silenceResult.state.lang].micErrors['no-speech'].speech} ${silenceResult.reply}`
+          : silenceResult.reply;
+        speakReplyRef.current(
+          silenceResult.reply,
+          silenceResult.state.lang,
+          silenceResult.expectsAnswer ?? true,
+          spokenText,
+        );
+      }
+    },
+    [speakErrorOnce],
+  );
+
   const beginListening = useCallback(
-    (options: { withBeep: boolean }) => {
+    (options: { withBeep: boolean; preserveNoSpeechError?: boolean }) => {
       if (isSpeakingRef.current || isListeningRef.current || stopListeningRef.current) {
         return;
       }
 
       if (!isSpeechRecognitionSupported()) {
-        setMicError('not-supported');
+        setMicError('unsupported');
+        if (!spokenUnsupportedRef.current || !options.withBeep) {
+          spokenUnsupportedRef.current = true;
+          speakErrorOnce('unsupported', activeLangRef.current);
+        }
         return;
       }
 
@@ -243,18 +292,24 @@ export function App() {
           return;
         }
         if (!isSpeechRecognitionSupported()) {
-          setMicError('not-supported');
+          setMicError('unsupported');
+          if (!spokenUnsupportedRef.current || !options.withBeep) {
+            spokenUnsupportedRef.current = true;
+            speakErrorOnce('unsupported', activeLangRef.current);
+          }
           return;
         }
 
-        setMicError(null);
+        if (!(options.preserveNoSpeechError && micErrorRef.current === 'no-speech')) {
+          setMicError(null);
+        }
         isListeningRef.current = true;
         setIsListening(true);
 
         clearSilenceTimer();
         silenceTimerRef.current = window.setTimeout(() => {
           stopActiveListening();
-          handleSilentRound();
+          handleSilentRound(false);
         }, SILENCE_TIMEOUT_MS);
 
         stopListeningRef.current = startListening({
@@ -270,15 +325,17 @@ export function App() {
             consecutiveSilenceRef.current = 0;
             processUtteranceRef.current(finalText);
           },
-          onError: (code) => {
+          onError: (rawCode) => {
             clearSilenceTimer();
             isListeningRef.current = false;
             setIsListening(false);
             stopListeningRef.current = null;
-            if (code === 'no-speech' || code === 'aborted') {
-              handleSilentRound();
-            } else if (code === 'not-allowed' || code === 'not-supported') {
-              setMicError(code);
+            const mapped = mapRecognitionError(rawCode);
+            if (mapped === 'no-speech') {
+              handleSilentRound(true);
+            } else {
+              setMicError(mapped);
+              speakErrorOnce(mapped, activeLangRef.current);
             }
           },
           onEnd: () => {
@@ -307,17 +364,17 @@ export function App() {
         startRecognitionNow();
       });
     },
-    [clearSilenceTimer, handleSilentRound, stopActiveListening],
+    [clearSilenceTimer, handleSilentRound, speakErrorOnce, stopActiveListening],
   );
 
   const speakReply = useCallback(
-    (text: string, lang: Lang, expectsAnswer = true) => {
+    (text: string, lang: Lang, expectsAnswer = true, spokenOverride?: string) => {
       if (!text) return;
       stopAllSpeechAndPending();
       stopActiveListening();
       expectsAnswerRef.current = expectsAnswer;
 
-      cancelSpeechRef.current = speakForReply(text, lang, {
+      cancelSpeechRef.current = speakForReply(spokenOverride ?? text, lang, {
         onStart: () => {
           isSpeakingRef.current = true;
           setIsSpeaking(true);
@@ -326,6 +383,15 @@ export function App() {
           cancelSpeechRef.current = null;
           isSpeakingRef.current = false;
           setIsSpeaking(false);
+
+          if (!isSpeechRecognitionSupported() && !isDemoMode) {
+            setMicError('unsupported');
+            if (!spokenUnsupportedRef.current) {
+              spokenUnsupportedRef.current = true;
+              speakErrorOnce('unsupported', lang);
+            }
+            return;
+          }
 
           if (
             expectsAnswerRef.current &&
@@ -336,12 +402,15 @@ export function App() {
             if (!isSpeechRecognitionSupported() && isDemoMode) {
               return;
             }
-            beginListening({ withBeep: true });
+            beginListening({
+              withBeep: true,
+              preserveNoSpeechError: micErrorRef.current === 'no-speech',
+            });
           }
         },
       });
     },
-    [beginListening, isDemoMode, stopActiveListening, stopAllSpeechAndPending],
+    [beginListening, isDemoMode, speakErrorOnce, stopActiveListening, stopAllSpeechAndPending],
   );
 
   speakReplyRef.current = speakReply;
@@ -394,7 +463,7 @@ export function App() {
       stopActiveListening();
       stopAllSpeechAndPending();
       consecutiveSilenceRef.current = 0;
-      setMicError(null);
+      setMicError((prev) => (prev === 'unsupported' ? prev : null));
       setUserSaid(cleaned);
       const current = stateRef.current;
       const result = stepDialog(current, cleaned, current.lang);
@@ -425,7 +494,7 @@ export function App() {
     setActiveReceipt(null);
     setUserSaid('');
     setReply(greeting);
-    setMicError(null);
+    setMicError(!isDemoMode && !isSpeechRecognitionSupported() ? 'unsupported' : null);
     speakReply(greeting, lang, true);
   };
 
@@ -492,10 +561,18 @@ export function App() {
     stopActiveListening();
     stopAllSpeechAndPending();
     consecutiveSilenceRef.current = 0;
+    setMicError((prev) => (prev === 'unsupported' ? prev : null));
     setUserSaid(digits);
     const current = stateRef.current;
     const result = submitKeypadDigits(current, digits, current.lang);
     applyResult(result);
+  };
+
+  const handleRetryMic = () => {
+    stopAllSpeechAndPending();
+    consecutiveSilenceRef.current = 0;
+    setMicError(null);
+    beginListening({ withBeep: false });
   };
 
   useEffect(() => {
@@ -523,6 +600,15 @@ export function App() {
       : micError
         ? 'error'
         : 'idle';
+
+  const isDigitStep =
+    dialogState.step === 'ask_consumer_number' || dialogState.step === 'ask_cert_id';
+  const showKeypadFallback =
+    dialogUI.showKeypad ||
+    (isDigitStep && micError !== null && micError !== 'no-speech');
+  const keypadLength =
+    dialogUI.keypadLength ?? (dialogState.step === 'ask_cert_id' ? 10 : 12);
+  const showTextInput = isDemoMode || micError !== null || (!sttSupported && !isDemoMode);
 
   return (
     <main className="app-shell">
@@ -653,15 +739,19 @@ export function App() {
         <CertificateCard cert={dialogUI.certificateCard} lang={activeLang} />
       )}
 
-      {dialogUI.showKeypad && (
+      {micError && (
+        <MicErrorBanner errorCode={micError} lang={activeLang} onRetry={handleRetryMic} />
+      )}
+
+      {showKeypadFallback && (
         <Keypad
           lang={activeLang}
-          maxLength={dialogUI.keypadLength ?? 12}
+          maxLength={keypadLength}
           onSubmit={handleKeypadSubmit}
         />
       )}
 
-      {isDemoMode && (
+      {showTextInput && (
         <form className="demo-bar" onSubmit={handleDemoSubmit}>
           <input
             type="text"
@@ -708,9 +798,7 @@ export function App() {
             ? s.ui.listening
             : isSpeaking
               ? s.ui.speaking
-              : micError === 'not-supported' || !sttSupported
-                ? '?demo=1'
-                : s.ui.tapToSpeak}
+              : s.ui.tapToSpeak}
         </p>
       </section>
 

@@ -1,5 +1,12 @@
 export type Lang = 'ta' | 'hi' | 'en';
 
+export type MicErrorCode =
+  | 'denied'
+  | 'no-speech'
+  | 'no-mic'
+  | 'network'
+  | 'unsupported';
+
 export type Intent =
   | 'bill_status'
   | 'bill_pay'

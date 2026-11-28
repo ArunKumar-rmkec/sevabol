@@ -1,4 +1,38 @@
-import type { CertificateRecord, HistoryItem, Lang } from './types';
+import type { CertificateRecord, HistoryItem, Lang, MicErrorCode } from './types';
+
+export const MIC_ERROR_CODES: readonly MicErrorCode[] = [
+  'denied',
+  'no-speech',
+  'no-mic',
+  'network',
+  'unsupported',
+];
+
+export function mapRecognitionError(rawError: string): MicErrorCode {
+  switch (rawError) {
+    case 'not-allowed':
+    case 'service-not-allowed':
+      return 'denied';
+    case 'no-speech':
+    case 'aborted':
+      return 'no-speech';
+    case 'audio-capture':
+      return 'no-mic';
+    case 'network':
+      return 'network';
+    case 'not-supported':
+    case 'start-failed':
+      return 'unsupported';
+    default:
+      return 'no-mic';
+  }
+}
+
+export interface MicErrorCopy {
+  title: string;
+  message: string;
+  speech: string;
+}
 
 export interface LanguageStrings {
   nativeName: string;
@@ -23,6 +57,7 @@ export interface LanguageStrings {
   unclearIntent: string;
   anythingElsePrompt: string;
   goodbye: string;
+  micErrors: Record<MicErrorCode, MicErrorCopy>;
   ui: {
     subtitle: string;
     tapToSpeak: string;
@@ -60,6 +95,8 @@ export interface LanguageStrings {
     handsFreeOff: string;
     speaking: string;
     pickerButton: string;
+    micErrorRetry: string;
+    chromeLabel: string;
   };
 }
 
@@ -201,6 +238,33 @@ export const STRINGS: Record<Lang, LanguageStrings> = {
     anythingElsePrompt:
       'What else: check bill, pay bill, or certificate status?',
     goodbye: 'Thank you for using SevaBol. Vanakkam!',
+    micErrors: {
+      denied: {
+        title: 'Microphone blocked',
+        message: 'Tap the lock icon in the address bar to allow the microphone, or type below.',
+        speech: 'Microphone is blocked. Tap the lock icon to allow it, or type below.',
+      },
+      'no-speech': {
+        title: "Didn't hear you",
+        message: "I didn't hear you. Please speak clearly, or type below.",
+        speech: "I didn't hear you.",
+      },
+      'no-mic': {
+        title: 'No microphone found',
+        message: 'No microphone detected. Check your mic and retry, or type below.',
+        speech: 'No microphone found. Please check your microphone, or type below.',
+      },
+      network: {
+        title: 'Network error',
+        message: 'Check your internet connection and retry, or type below.',
+        speech: 'Network error. Please check your internet connection, or type below.',
+      },
+      unsupported: {
+        title: 'Browser not supported',
+        message: 'Voice works best in Chrome. Please open in Chrome, or type below.',
+        speech: 'This browser does not support voice. Please open in Chrome, or type below.',
+      },
+    },
     ui: {
       subtitle: 'Voice Public Services',
       tapToSpeak: 'Tap mic & speak',
@@ -238,6 +302,8 @@ export const STRINGS: Record<Lang, LanguageStrings> = {
       handsFreeOff: 'Hands-free off',
       speaking: 'Speaking…',
       pickerButton: 'Change language',
+      micErrorRetry: 'Retry mic',
+      chromeLabel: 'Chrome',
     },
   },
   ta: {
@@ -280,6 +346,33 @@ export const STRINGS: Record<Lang, LanguageStrings> = {
     anythingElsePrompt:
       'வேறு என்ன வேண்டும்: பில் பார்க்க, கட்ட, அல்லது சான்றிதழ்?',
     goodbye: 'சேவாபோல் பயன்படுத்தியதற்கு நன்றி. வணக்கம்!',
+    micErrors: {
+      denied: {
+        title: 'மைக் அனுமதி இல்லை',
+        message: 'முகவரிப் பட்டியில் உள்ள lock (பூட்டு) ஐகானைத் தட்டி மைக்கை அனுமதிக்கவும், அல்லது கீழே தட்டச்சு செய்யவும்.',
+        speech: 'மைக் அனுமதி இல்லை. பூட்டு ஐகானைத் தட்டி மைக்கை அனுமதிக்கவும்.',
+      },
+      'no-speech': {
+        title: 'குரல் கேட்கவில்லை',
+        message: 'உங்கள் குரல் கேட்கவில்லை. தெளிவாகப் பேசுங்கள், அல்லது கீழே தட்டச்சு செய்யவும்.',
+        speech: 'உங்கள் குரல் கேட்கவில்லை.',
+      },
+      'no-mic': {
+        title: 'மைக் கிடைக்கவில்லை',
+        message: 'மைக்ரோஃபோன் கிடைக்கவில்லை. சரிபார்த்து மீண்டும் முயலவும், அல்லது கீழே தட்டச்சு செய்யவும்.',
+        speech: 'மைக்ரோஃபோன் கிடைக்கவில்லை. சரிபார்க்கவும்.',
+      },
+      network: {
+        title: 'இணையத் தொடர்பு இல்லை',
+        message: 'இணையத்தைச் சரிபார்த்து மீண்டும் முயலவும், அல்லது கீழே தட்டச்சு செய்யவும்.',
+        speech: 'இணையத் தொடர்பைச் சரிபார்த்து மீண்டும் முயலவும்.',
+      },
+      unsupported: {
+        title: 'உலாவி ஆதரிக்கவில்லை',
+        message: 'குரல் வசதிக்கு Chrome உலாவியைத் திறக்கவும், அல்லது கீழே தட்டச்சு செய்யவும்.',
+        speech: 'இந்த உலாவியில் குரல் வசதி இல்லை. Chrome உலாவியைப் பயன்படுத்தவும்.',
+      },
+    },
     ui: {
       subtitle: 'குரல் வழி பொதுச் சேவைகள்',
       tapToSpeak: 'மைக்கைத் தட்டிப் பேசுங்கள்',
@@ -317,6 +410,8 @@ export const STRINGS: Record<Lang, LanguageStrings> = {
       handsFreeOff: 'தானியங்கி: நிறுத்தம்',
       speaking: 'பேசுகிறேன்…',
       pickerButton: 'மொழி மாற்று',
+      micErrorRetry: 'மீண்டும் முயல்க',
+      chromeLabel: 'Chrome',
     },
   },
   hi: {
@@ -359,6 +454,33 @@ export const STRINGS: Record<Lang, LanguageStrings> = {
     anythingElsePrompt:
       'क्या चाहिए: बिल देखना, बिल भरना, या प्रमाणपत्र स्थिति?',
     goodbye: 'सेवाबोल उपयोग करने के लिए धन्यवाद। नमस्ते!',
+    micErrors: {
+      denied: {
+        title: 'माइक बंद है',
+        message: 'एड्रेस बार में lock (लॉक) आइकन दबाकर माइक चालू करें, या नीचे लिखें।',
+        speech: 'माइक की अनुमति नहीं है। लॉक आइकन दबाकर माइक चालू करें।',
+      },
+      'no-speech': {
+        title: 'आवाज़ नहीं आई',
+        message: 'आपकी आवाज़ सुनाई नहीं दी। साफ़ बोलें, या नीचे लिखें।',
+        speech: 'आपकी आवाज़ सुनाई नहीं दी।',
+      },
+      'no-mic': {
+        title: 'माइक नहीं मिला',
+        message: 'माइक नहीं मिला। कृपया माइक जांचें और फिर कोशिश करें, या नीचे लिखें।',
+        speech: 'माइक नहीं मिला। कृपया माइक जांचें।',
+      },
+      network: {
+        title: 'नेटवर्क की समस्या',
+        message: 'अपना इंटरनेट जांचें और फिर कोशिश करें, या नीचे लिखें।',
+        speech: 'इंटरनेट कनेक्शन जांचें और फिर कोशिश करें।',
+      },
+      unsupported: {
+        title: 'ब्राउज़र समर्थित नहीं',
+        message: 'आवाज़ के लिए Chrome खोलें, या नीचे लिखें।',
+        speech: 'यह ब्राउज़र आवाज़ सपोर्ट नहीं करता। कृपया Chrome खोलें।',
+      },
+    },
     ui: {
       subtitle: 'आवाज़ से सरकारी सेवाएँ',
       tapToSpeak: 'माइक दबाकर बोलें',
@@ -396,6 +518,8 @@ export const STRINGS: Record<Lang, LanguageStrings> = {
       handsFreeOff: 'हैंड्स-फ़्री बंद',
       speaking: 'बोल रहा हूँ…',
       pickerButton: 'भाषा बदलें',
+      micErrorRetry: 'फिर कोशिश करें',
+      chromeLabel: 'Chrome',
     },
   },
 };
