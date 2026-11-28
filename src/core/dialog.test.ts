@@ -26,10 +26,11 @@ describe('dialog state machine — bill status flow', () => {
 
     const r3 = stepDialog(state, 'yes', 'en');
     state = r3.state;
-    expect(state.step).toBe('anything_else');
+    expect(state.step).toBe('confirm_payment');
     expect(r3.reply).toContain('640');
     expect(r3.reply).toContain('5 December');
     expect(r3.reply.toLowerCase()).toContain('unpaid');
+    expect(r3.reply).toContain('Shall I pay it with UPI?');
     expect(r3.ui.billCard?.consumerNumber).toBe('041234567890');
     expect(state.history).toHaveLength(1);
   });
@@ -52,8 +53,9 @@ describe('dialog state machine — bill status flow', () => {
 
     const r3 = stepDialog(state, 'ஆமாம்', 'ta');
     state = r3.state;
-    expect(state.step).toBe('anything_else');
+    expect(state.step).toBe('confirm_payment');
     expect(r3.reply).toContain('640');
+    expect(r3.reply).toContain('UPI');
     expect(r3.ui.billCard?.name).toBe('Ravi Kumar');
   });
 
@@ -75,8 +77,9 @@ describe('dialog state machine — bill status flow', () => {
 
     const r3 = stepDialog(state, 'हाँ', 'hi');
     state = r3.state;
-    expect(state.step).toBe('anything_else');
+    expect(state.step).toBe('confirm_payment');
     expect(r3.reply).toContain('640');
+    expect(r3.reply).toContain('UPI');
     expect(r3.ui.billCard?.amount).toBe(640);
   });
 
@@ -149,8 +152,60 @@ describe('dialog state machine — bill pay & certificate status & rules', () =>
     expect(rPaid.state.step).toBe('anything_else');
     expect(rPaid.ui.showUpiModal).toBe(true);
     expect(rPaid.ui.receiptCard?.amount).toBe(640);
-    expect(rPaid.reply).toContain('Paid. ₹640');
+    expect(rPaid.ui.receiptCard?.consumerNumber).toBe('041234567890');
+    expect(rPaid.ui.receiptCard?.transactionId).toMatch(/^UPI/);
+    expect(rPaid.reply).toContain("Paid. ₹640. I've sent you an SMS receipt.");
     expect(rPaid.state.paidConsumerNumbers).toContain('041234567890');
+  });
+
+  it('accepts Tamil, Hindi, Tanglish, and Hinglish confirmations for UPI payment', () => {
+    for (const [lang, confirmWord] of [
+      ['ta', 'பண்ணுங்க'],
+      ['ta', 'aama seri'],
+      ['hi', 'कर दो'],
+      ['hi', 'haan ji'],
+      ['en', 'go ahead'],
+    ] as const) {
+      let state = createInitialState(lang);
+      state = stepDialog(state, '041234567890', lang).state;
+      state = stepDialog(state, lang === 'ta' ? 'ஆமாம்' : lang === 'hi' ? 'हाँ' : 'yes', lang).state;
+      expect(state.step).toBe('confirm_payment');
+
+      const paid = stepDialog(state, confirmWord, lang);
+      expect(paid.ui.showUpiModal).toBe(true);
+      expect(paid.ui.receiptCard?.amount).toBe(640);
+      expect(paid.state.paidConsumerNumbers).toContain('041234567890');
+    }
+  });
+
+  it('never pays on unclear input or multilingual no', () => {
+    for (const [lang, noWord] of [
+      ['ta', 'வேண்டாம்'],
+      ['ta', 'இல்லை'],
+      ['hi', 'नहीं'],
+      ['hi', 'nahi'],
+    ] as const) {
+      let state = createInitialState(lang);
+      state = stepDialog(state, '041234567890', lang).state;
+      state = stepDialog(state, lang === 'ta' ? 'ஆமாம்' : 'हाँ', lang).state;
+      expect(state.step).toBe('confirm_payment');
+
+      const cancelled = stepDialog(state, noWord, lang);
+      expect(cancelled.ui.showUpiModal).toBeFalsy();
+      expect(cancelled.ui.receiptCard).toBeUndefined();
+      expect(cancelled.state.paidConsumerNumbers).toHaveLength(0);
+    }
+
+    // Unclear utterances never pay even after repeated attempts
+    let unclearState = createInitialState('en');
+    unclearState = stepDialog(unclearState, '041234567890', 'en').state;
+    unclearState = stepDialog(unclearState, 'yes', 'en').state;
+    const u1 = stepDialog(unclearState, 'maybe later', 'en');
+    expect(u1.ui.showUpiModal).toBeFalsy();
+    const u2 = stepDialog(u1.state, 'hmm not sure', 'en');
+    expect(u2.ui.showUpiModal).toBeFalsy();
+    expect(u2.state.step).toBe('anything_else');
+    expect(u2.state.paidConsumerNumbers).toHaveLength(0);
   });
 
   it('completes certificate status flow by application number or mobile', () => {

@@ -45,6 +45,16 @@ export interface LanguageStrings {
     keypadClear: string;
     demoPlaceholder: string;
     demoSend: string;
+    upiTitle: string;
+    upiProcessing: string;
+    upiConfirmBtn: string;
+    receiptTitle: string;
+    txnIdLabel: string;
+    smsReceiptSent: string;
+    certCardTitle: string;
+    appNumberLabel: string;
+    mobileLabel: string;
+    clearHistory: string;
   };
 }
 
@@ -89,7 +99,7 @@ export const STRINGS: Record<Lang, LanguageStrings> = {
     confirmNumber: (grouped) => `Your number is ${grouped}. Is that right?`,
     consumerNotFound: 'Number not found. Please say another 12-digit number.',
     billStatusUnpaid: (name, amount, dueDate) =>
-      `${name}'s bill is ₹${amount}, due ${dueDate}, unpaid. Anything else?`,
+      `${name}'s bill is ₹${amount}, due ${dueDate}, unpaid. Shall I pay it with UPI?`,
     billStatusPaid: (name, amount) =>
       `${name}'s bill of ₹${amount} is paid. Anything else?`,
     confirmPayment: (amount, dueDate) =>
@@ -135,6 +145,16 @@ export const STRINGS: Record<Lang, LanguageStrings> = {
       keypadClear: 'Clear',
       demoPlaceholder: 'Type what you would say…',
       demoSend: 'Send',
+      upiTitle: 'UPI Payment',
+      upiProcessing: 'Completing UPI payment…',
+      upiConfirmBtn: 'Confirm UPI Pay',
+      receiptTitle: 'Payment Receipt',
+      txnIdLabel: 'Txn ID',
+      smsReceiptSent: 'SMS receipt sent',
+      certCardTitle: 'Certificate Status (e-Sevai)',
+      appNumberLabel: 'Application No',
+      mobileLabel: 'Mobile',
+      clearHistory: 'Clear',
     },
   },
   ta: {
@@ -151,7 +171,7 @@ export const STRINGS: Record<Lang, LanguageStrings> = {
     confirmNumber: (grouped) => `உங்கள் எண் ${grouped}. இது சரியா?`,
     consumerNotFound: 'இந்த எண் கிடைக்கவில்லை. வேறு 12 இலக்க எண் சொல்லுங்கள்.',
     billStatusUnpaid: (name, amount, dueDate) =>
-      `${name} பில் ₹${amount}, கடைசி தேதி ${dueDate}, கட்டவில்லை. வேறு உதவி?`,
+      `${name} பில் ₹${amount}, கடைசி தேதி ${dueDate}, கட்டவில்லை. UPI மூலம் கட்டலாமா?`,
     billStatusPaid: (name, amount) =>
       `${name} பில் ₹${amount} ஏற்கனவே கட்டப்பட்டது. வேறு உதவி?`,
     confirmPayment: (amount, dueDate) =>
@@ -199,6 +219,16 @@ export const STRINGS: Record<Lang, LanguageStrings> = {
       keypadClear: 'அழி',
       demoPlaceholder: 'நீங்கள் பேசுவதை இங்கே தட்டச்சு செய்யுங்கள்…',
       demoSend: 'அனுப்பு',
+      upiTitle: 'UPI பணம் செலுத்தல்',
+      upiProcessing: 'UPI பணம் செலுத்தப்படுகிறது…',
+      upiConfirmBtn: 'UPI உறுதி செய்',
+      receiptTitle: 'பணம் செலுத்திய ரசீது',
+      txnIdLabel: 'பரிவர்த்தனை எண்',
+      smsReceiptSent: 'SMS ரசீது அனுப்பப்பட்டது',
+      certCardTitle: 'சான்றிதழ் நிலை (e-Sevai)',
+      appNumberLabel: 'விண்ணப்ப எண்',
+      mobileLabel: 'மொபைல்',
+      clearHistory: 'அழி',
     },
   },
   hi: {
@@ -215,7 +245,7 @@ export const STRINGS: Record<Lang, LanguageStrings> = {
     confirmNumber: (grouped) => `आपका नंबर ${grouped} है। क्या यह सही है?`,
     consumerNotFound: 'यह नंबर नहीं मिला। कृपया दूसरा 12 अंकों का नंबर बताएं।',
     billStatusUnpaid: (name, amount, dueDate) =>
-      `${name} का बिल ₹${amount} बाकी है, अंतिम तिथि ${dueDate}। और कुछ?`,
+      `${name} का बिल ₹${amount} बाकी, अंतिम तिथि ${dueDate}। UPI से भर दूँ?`,
     billStatusPaid: (name, amount) =>
       `${name} का ₹${amount} बिल जमा हो चुका है। और कुछ?`,
     confirmPayment: (amount, dueDate) =>
@@ -263,6 +293,16 @@ export const STRINGS: Record<Lang, LanguageStrings> = {
       keypadClear: 'मिटाएं',
       demoPlaceholder: 'जो बोलना है यहाँ लिखें…',
       demoSend: 'भेजें',
+      upiTitle: 'UPI भुगतान',
+      upiProcessing: 'UPI भुगतान पूरा हो रहा है…',
+      upiConfirmBtn: 'UPI भुगतान पक्का करें',
+      receiptTitle: 'भुगतान रसीद',
+      txnIdLabel: 'लेनदेन आईडी',
+      smsReceiptSent: 'SMS रसीद भेजी गई',
+      certCardTitle: 'प्रमाणपत्र स्थिति (e-Sevai)',
+      appNumberLabel: 'आवेदन संख्या',
+      mobileLabel: 'मोबाइल',
+      clearHistory: 'साफ़ करें',
     },
   },
 };

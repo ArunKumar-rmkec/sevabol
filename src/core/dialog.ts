@@ -339,13 +339,29 @@ export function stepDialog(
         timestamp: `#${baseState.history.length + 1}`,
       };
 
+      if (isPaid) {
+        return withReply(
+          {
+            ...baseState,
+            step: 'anything_else',
+            lastConsumerNumber: consumer.consumerNumber,
+            pendingDigits: null,
+            pendingFlow: null,
+            attempts: 0,
+            history: [historyItem, ...baseState.history],
+          },
+          reply,
+          { showKeypad: false, billCard: effectiveConsumer },
+        );
+      }
+
       return withReply(
         {
           ...baseState,
-          step: 'anything_else',
+          step: 'confirm_payment',
           lastConsumerNumber: consumer.consumerNumber,
-          pendingDigits: null,
-          pendingFlow: null,
+          pendingDigits: consumer.consumerNumber,
+          pendingFlow: 'bill_pay',
           attempts: 0,
           history: [historyItem, ...baseState.history],
         },

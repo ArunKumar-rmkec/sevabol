@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import { BillCard } from './components/BillCard';
 import { Keypad } from './components/Keypad';
 import { LanguagePicker } from './components/LanguagePicker';
+import { ReceiptCard } from './components/ReceiptCard';
+import { UpiModal } from './components/UpiModal';
 import {
   createInitialState,
   handleSilence,
@@ -9,7 +11,7 @@ import {
   submitKeypadDigits,
 } from './core/dialog';
 import { STRINGS } from './core/strings';
-import type { DialogState, DialogUI, Lang } from './core/types';
+import type { DialogState, DialogUI, Lang, ReceiptInfo } from './core/types';
 import { isSpeechRecognitionSupported, startListening } from './speech/stt';
 import {
   isVoiceAvailableForLang,
@@ -38,6 +40,12 @@ export function App() {
   const [voiceAvailable, setVoiceAvailable] = useState(true);
   const [demoText, setDemoText] = useState('');
   const [micError, setMicError] = useState<string | null>(null);
+  const [upiPendingReceipt, setUpiPendingReceipt] = useState<ReceiptInfo | null>(null);
+  const [pendingSuccessReply, setPendingSuccessReply] = useState<{
+    text: string;
+    lang: Lang;
+  } | null>(null);
+  const [activeReceipt, setActiveReceipt] = useState<ReceiptInfo | null>(null);
 
   const stopListeningRef = useRef<(() => void) | null>(null);
   const silenceTimerRef = useRef<number | null>(null);
@@ -83,6 +91,19 @@ export function App() {
       setDialogState(result.state);
       setDialogUI(result.ui);
       setSelectedLang(result.state.lang);
+
+      if (result.ui.showUpiModal && result.ui.receiptCard) {
+        setActiveReceipt(null);
+        setUpiPendingReceipt(result.ui.receiptCard);
+        setPendingSuccessReply({ text: result.reply, lang: result.state.lang });
+        setReply(STRINGS[result.state.lang].ui.upiProcessing);
+        return;
+      }
+
+      setUpiPendingReceipt(null);
+      setPendingSuccessReply(null);
+      setActiveReceipt(null);
+
       if (result.reply) {
         setReply(result.reply);
         speakReply(result.reply, result.state.lang);
@@ -90,6 +111,17 @@ export function App() {
     },
     [speakReply],
   );
+
+  const handleUpiComplete = useCallback(() => {
+    if (!upiPendingReceipt) return;
+    setActiveReceipt(upiPendingReceipt);
+    setUpiPendingReceipt(null);
+    if (pendingSuccessReply) {
+      setReply(pendingSuccessReply.text);
+      speakReply(pendingSuccessReply.text, pendingSuccessReply.lang);
+      setPendingSuccessReply(null);
+    }
+  }, [pendingSuccessReply, speakReply, upiPendingReceipt]);
 
   const processUtterance = useCallback(
     (utterance: string) => {
@@ -112,6 +144,9 @@ export function App() {
     setSelectedLang(lang);
     setDialogState(initial);
     setDialogUI({ showKeypad: false });
+    setUpiPendingReceipt(null);
+    setPendingSuccessReply(null);
+    setActiveReceipt(null);
     setUserSaid('');
     setReply(greeting);
     setMicError(null);
@@ -275,7 +310,19 @@ export function App() {
         </div>
       </section>
 
-      {dialogUI.billCard && <BillCard bill={dialogUI.billCard} lang={activeLang} />}
+      {dialogUI.billCard && !upiPendingReceipt && !activeReceipt && (
+        <BillCard bill={dialogUI.billCard} lang={activeLang} />
+      )}
+
+      {upiPendingReceipt && (
+        <UpiModal
+          receipt={upiPendingReceipt}
+          lang={activeLang}
+          onComplete={handleUpiComplete}
+        />
+      )}
+
+      {activeReceipt && <ReceiptCard receipt={activeReceipt} lang={activeLang} />}
 
       {dialogUI.showKeypad && (
         <Keypad
