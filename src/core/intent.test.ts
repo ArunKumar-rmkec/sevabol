@@ -1,0 +1,65 @@
+import { describe, expect, it } from 'vitest';
+import { detectIntent, detectSpokenLang } from './intent';
+
+describe('detectIntent', () => {
+  it('detects English intents accurately', () => {
+    expect(detectIntent('Check my electricity bill')).toBe('bill_status');
+    expect(detectIntent('What is my TNEB due amount?')).toBe('bill_status');
+    expect(detectIntent('Is my bill already paid?')).toBe('bill_status');
+    expect(detectIntent('Pay my electricity bill with UPI')).toBe('bill_pay');
+    expect(detectIntent('Check my income certificate status')).toBe('certificate_status');
+    expect(detectIntent('Yes, that is correct')).toBe('yes');
+    expect(detectIntent('No, wrong number')).toBe('no');
+    expect(detectIntent("No, don't pay it")).toBe('no');
+    expect(detectIntent('What is the weather today?')).toBe('unknown');
+  });
+
+  it('detects Tamil script intents accurately', () => {
+    expect(detectIntent('என் மின்சார பில் எவ்வளவு?')).toBe('bill_status');
+    expect(detectIntent('கரண்ட் பில் பார்க்கணும்')).toBe('bill_status');
+    expect(detectIntent('என் மின்சார பில் கட்டணும்')).toBe('bill_pay');
+    expect(detectIntent('வருமான சான்றிதழ் நிலை என்ன?')).toBe('certificate_status');
+    expect(detectIntent('ஆமாம் சரி')).toBe('yes');
+    expect(detectIntent('இல்லை வேண்டாம்')).toBe('no');
+  });
+
+  it('detects Hindi Devanagari intents accurately', () => {
+    expect(detectIntent('मेरा बिजली बिल कितना है?')).toBe('bill_status');
+    expect(detectIntent('मेरा बिजली बिल भरना है')).toBe('bill_pay');
+    expect(detectIntent('आय प्रमाणपत्र का स्टेटस बताइए')).toBe('certificate_status');
+    expect(detectIntent('हाँ ठीक है')).toBe('yes');
+    expect(detectIntent('नहीं गलत है')).toBe('no');
+  });
+
+  it('detects Tanglish and Hinglish code-mixed intents accurately', () => {
+    expect(detectIntent('current bill evlo irukku')).toBe('bill_status');
+    expect(detectIntent('eb bill kattanum')).toBe('bill_pay');
+    expect(detectIntent('income certificate status sollu')).toBe('certificate_status');
+    expect(detectIntent('aama seri pannunga')).toBe('yes');
+    expect(detectIntent('illa thappu')).toBe('no');
+
+    expect(detectIntent('bijli bill kitna hai')).toBe('bill_status');
+    expect(detectIntent('bijli bill bharna hai')).toBe('bill_pay');
+    expect(detectIntent('aay praman patra ka status')).toBe('certificate_status');
+    expect(detectIntent('haan ji sahi hai')).toBe('yes');
+    expect(detectIntent('nahi galat hai')).toBe('no');
+  });
+
+  it('respects expectingYesNo context for confirmation phrases', () => {
+    expect(detectIntent('yes pay it', { expectingYesNo: true })).toBe('yes');
+    expect(detectIntent('no cancel payment', { expectingYesNo: true })).toBe('no');
+    expect(detectIntent('aama kattunga', { expectingYesNo: true })).toBe('yes');
+    expect(detectIntent('nahi mat bharo', { expectingYesNo: true })).toBe('no');
+  });
+});
+
+describe('detectSpokenLang', () => {
+  it('identifies Tamil, Hindi, Tanglish, Hinglish, and falls back otherwise', () => {
+    expect(detectSpokenLang('என் பில் எவ்வளவு', 'en')).toBe('ta');
+    expect(detectSpokenLang('मेरा बिजली बिल', 'en')).toBe('hi');
+    expect(detectSpokenLang('current bill evlo', 'en')).toBe('ta');
+    expect(detectSpokenLang('bijli bill kitna hai', 'en')).toBe('hi');
+    expect(detectSpokenLang('check my electricity bill', 'ta')).toBe('ta');
+    expect(detectSpokenLang('check my electricity bill', 'en')).toBe('en');
+  });
+});

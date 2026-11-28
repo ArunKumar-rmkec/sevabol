@@ -1,0 +1,472 @@
+import type { Lang } from './types';
+
+const UNICODE_DIGIT_MAP: Record<string, string> = {
+  '௦': '0',
+  '௧': '1',
+  '௨': '2',
+  '௩': '3',
+  '௪': '4',
+  '௫': '5',
+  '௬': '6',
+  '௭': '7',
+  '௮': '8',
+  '௯': '9',
+  '०': '0',
+  '१': '1',
+  '२': '2',
+  '३': '3',
+  '४': '4',
+  '५': '5',
+  '६': '6',
+  '७': '7',
+  '८': '8',
+  '९': '9',
+};
+
+const SINGLE_DIGIT_WORDS: Record<string, string> = {
+  // English
+  zero: '0',
+  oh: '0',
+  nil: '0',
+  naught: '0',
+  nought: '0',
+  one: '1',
+  two: '2',
+  three: '3',
+  four: '4',
+  five: '5',
+  six: '6',
+  seven: '7',
+  eight: '8',
+  nine: '9',
+
+  // Tamil script
+  'பூஜ்ஜியம்': '0',
+  'பூஜ்யம்': '0',
+  'பூச்சியம்': '0',
+  'சூன்யம்': '0',
+  'சைபர்': '0',
+  'ஸீரோ': '0',
+  'ஜீரோ': '0',
+  'ஒன்று': '1',
+  'ஒண்ணு': '1',
+  'ஒன்னு': '1',
+  'இரண்டு': '2',
+  'ரெண்டு': '2',
+  'ரண்டு': '2',
+  'மூன்று': '3',
+  'மூணு': '3',
+  'மூனு': '3',
+  'நான்கு': '4',
+  'நாலு': '4',
+  'ஐந்து': '5',
+  'அஞ்சு': '5',
+  'அஞ்சி': '5',
+  'ஆறு': '6',
+  'ஆரு': '6',
+  'ஏழு': '7',
+  'ஏலு': '7',
+  'எட்டு': '8',
+  'ஒன்பது': '9',
+  'ஒம்போது': '9',
+  'ஒன்போது': '9',
+  'ஒம்பது': '9',
+
+  // Tanglish
+  poojyam: '0',
+  poojjiyam: '0',
+  poonjiyam: '0',
+  poochiyam: '0',
+  sipher: '0',
+  ondru: '1',
+  onnu: '1',
+  onru: '1',
+  ondu: '1',
+  irandu: '2',
+  rendu: '2',
+  randu: '2',
+  moondru: '3',
+  moonru: '3',
+  moonu: '3',
+  munu: '3',
+  naanku: '4',
+  nanku: '4',
+  naangu: '4',
+  nangu: '4',
+  naalu: '4',
+  nalu: '4',
+  aindhu: '5',
+  ainthu: '5',
+  aindu: '5',
+  anju: '5',
+  anji: '5',
+  aaru: '6',
+  aru: '6',
+  ezhu: '7',
+  eazhu: '7',
+  elu: '7',
+  yezhu: '7',
+  ettu: '8',
+  yettu: '8',
+  onbadhu: '9',
+  onbathu: '9',
+  onpathu: '9',
+  ombodhu: '9',
+  ombathu: '9',
+  ombadhu: '9',
+
+  // Hindi Devanagari
+  'शून्य': '0',
+  'सिफर': '0',
+  'सिफ़र': '0',
+  'जीरो': '0',
+  'ज़ीरो': '0',
+  'ज़िरो': '0',
+  'एक': '1',
+  'दो': '2',
+  'तीन': '3',
+  'चार': '4',
+  'पाँच': '5',
+  'पांच': '5',
+  'छह': '6',
+  'छः': '6',
+  'छे': '6',
+  'छै': '6',
+  'सात': '7',
+  'आठ': '8',
+  'नौ': '9',
+
+  // Hinglish
+  shunya: '0',
+  shoonya: '0',
+  sifar: '0',
+  ek: '1',
+  teen: '3',
+  tin: '3',
+  char: '4',
+  chaar: '4',
+  paanch: '5',
+  panch: '5',
+  paach: '5',
+  chhah: '6',
+  chhe: '6',
+  che: '6',
+  cheh: '6',
+  saat: '7',
+  aath: '8',
+  ath: '8',
+  nau: '9',
+};
+
+// Ambiguous words that only act as digits when adjacent to other number tokens or in matching lang context
+const CONTEXT_SINGLE_DIGIT_WORDS: Record<string, { digit: string; lang: Lang }> = {
+  o: { digit: '0', lang: 'en' },
+  'ஒரு': { digit: '1', lang: 'ta' },
+  oru: { digit: '1', lang: 'ta' },
+  do: { digit: '2', lang: 'hi' },
+  sat: { digit: '7', lang: 'hi' },
+};
+
+const TENS_PREFIX_WORDS: Record<string, number> = {
+  // English tens (can compose with 1-9, e.g. twenty three -> 23)
+  twenty: 20,
+  thirty: 30,
+  forty: 40,
+  fourty: 40,
+  fifty: 50,
+  sixty: 60,
+  seventy: 70,
+  eighty: 80,
+  ninety: 90,
+
+  // Tamil combining tens (இருபத்தி மூன்று -> 23)
+  'இருபத்தி': 20,
+  'இருபத்து': 20,
+  'முப்பத்தி': 30,
+  'முப்பத்து': 30,
+  'நாற்பத்தி': 40,
+  'நாப்பத்தி': 40,
+  'நாற்பத்து': 40,
+  'ஐம்பத்தி': 50,
+  'அம்பத்தி': 50,
+  'ஐம்பத்து': 50,
+  'அறுபத்தி': 60,
+  'அறுபத்து': 60,
+  'எழுபத்தி': 70,
+  'எழுபத்து': 70,
+  'எண்பத்தி': 80,
+  'எண்பத்து': 80,
+  'தொண்ணூற்றி': 90,
+  'தொண்ணூத்தி': 90,
+  irubaththi: 20,
+  irupathi: 20,
+  muppaththi: 30,
+  muppathi: 30,
+  naarpaththi: 40,
+  naappaththi: 40,
+  nappathi: 40,
+  aimbaththi: 50,
+  ambathi: 50,
+  arubaththi: 60,
+  arupathi: 60,
+  ezhubaththi: 70,
+  elupathi: 70,
+  enbaththi: 80,
+  embathi: 80,
+  thonnootri: 90,
+  thonnoothi: 90,
+};
+
+const FIXED_MULTI_DIGIT_WORDS: Record<string, string> = {
+  // English 10-19
+  ten: '10',
+  eleven: '11',
+  twelve: '12',
+  thirteen: '13',
+  fourteen: '14',
+  fifteen: '15',
+  sixteen: '16',
+  seventeen: '17',
+  eighteen: '18',
+  nineteen: '19',
+
+  // Tamil 10-90
+  'பத்து': '10',
+  'பதினொன்று': '11',
+  'பதினொண்ணு': '11',
+  'பன்னிரண்டு': '12',
+  'பன்னெண்டு': '12',
+  'பதிமூன்று': '13',
+  'பதிமூணு': '13',
+  'பதிநான்கு': '14',
+  'பதினாலு': '14',
+  'பதினைந்து': '15',
+  'பதினஞ்சு': '15',
+  'பதினாறு': '16',
+  'பதினேழு': '17',
+  'பதினெட்டு': '18',
+  'பத்தொன்பது': '19',
+  'இருபது': '20',
+  'முப்பது': '30',
+  'நாற்பது': '40',
+  'நாப்பது': '40',
+  'ஐம்பது': '50',
+  'அம்பது': '50',
+  'அறுபது': '60',
+  'எழுபது': '70',
+  'எண்பது': '80',
+  'தொண்ணூறு': '90',
+
+  // Tanglish 10-90
+  paththu: '10',
+  pathu: '10',
+  padhinonnu: '11',
+  pannendu: '12',
+  pannirandu: '12',
+  padhimoonu: '13',
+  padhinaalu: '14',
+  padhinanju: '15',
+  padhinaaru: '16',
+  padhinezhu: '17',
+  padhinettu: '18',
+  paththonbadhu: '19',
+  irubadhu: '20',
+  irupathu: '20',
+  muppadhu: '30',
+  muppathu: '30',
+  naarpadhu: '40',
+  naappadhu: '40',
+  nappathu: '40',
+  aimbadhu: '50',
+  ambadhu: '50',
+  ambathu: '50',
+  arubadhu: '60',
+  arupathu: '60',
+  ezhubadhu: '70',
+  elupathu: '70',
+  enbadhu: '80',
+  embathu: '80',
+  thonnooru: '90',
+
+  // Hindi 10-90 (Devanagari + common Hinglish)
+  'दस': '10',
+  'ग्यारह': '11',
+  'बारह': '12',
+  'तेरह': '13',
+  'चौदह': '14',
+  'पंद्रह': '15',
+  'पन्द्रह': '15',
+  'सोलह': '16',
+  'सत्रह': '17',
+  'अठारह': '18',
+  'उन्नीस': '19',
+  'बीस': '20',
+  'पच्चीस': '25',
+  'तीस': '30',
+  'पैंतीस': '35',
+  'चालीस': '40',
+  'पैंतालीस': '45',
+  'पचास': '50',
+  'पचपन': '55',
+  'साठ': '60',
+  'पैंसठ': '65',
+  'सत्तर': '70',
+  'पचहत्तर': '75',
+  'अस्सी': '80',
+  'नब्बे': '90',
+  das: '10',
+  gyarah: '11',
+  barah: '12',
+  terah: '13',
+  chaudah: '14',
+  pandrah: '15',
+  solah: '16',
+  satrah: '17',
+  atharah: '18',
+  unnis: '19',
+  bees: '20',
+  pachchees: '25',
+  pachis: '25',
+  tees: '30',
+  chalis: '40',
+  pachas: '50',
+  saath: '60',
+  sattar: '70',
+  assi: '80',
+  nabbe: '90',
+};
+
+const MULTIPLIER_WORDS: Record<string, number> = {
+  double: 2,
+  'डबल': 2,
+  'டபுள்': 2,
+  triple: 3,
+  'ट्रिपल': 3,
+  'ட்ரிபிள்': 3,
+};
+
+function normalizeUnicodeDigits(input: string): string {
+  let out = '';
+  for (const ch of input) {
+    out += UNICODE_DIGIT_MAP[ch] ?? ch;
+  }
+  return out;
+}
+
+function isPureDigits(token: string): boolean {
+  return /^\d+$/.test(token);
+}
+
+function isStrongNumberToken(token: string): boolean {
+  return (
+    isPureDigits(token) ||
+    token in SINGLE_DIGIT_WORDS ||
+    token in TENS_PREFIX_WORDS ||
+    token in FIXED_MULTI_DIGIT_WORDS ||
+    token in MULTIPLIER_WORDS
+  );
+}
+
+function resolveDigitToken(
+  token: string,
+  prevToken: string | undefined,
+  nextToken: string | undefined,
+): string | null {
+  if (isPureDigits(token)) {
+    return token;
+  }
+  if (token in SINGLE_DIGIT_WORDS) {
+    return SINGLE_DIGIT_WORDS[token];
+  }
+  if (token in FIXED_MULTI_DIGIT_WORDS) {
+    return FIXED_MULTI_DIGIT_WORDS[token];
+  }
+  const ctx = CONTEXT_SINGLE_DIGIT_WORDS[token];
+  if (ctx) {
+    const adjacentToNumber =
+      (prevToken !== undefined && isStrongNumberToken(prevToken)) ||
+      (nextToken !== undefined && isStrongNumberToken(nextToken));
+    if (adjacentToNumber) {
+      return ctx.digit;
+    }
+  }
+  return null;
+}
+
+/**
+ * Extracts a string of digits from an utterance containing plain digits,
+ * Tamil/Hindi/English number words, Tanglish/Hinglish words, or double/triple multipliers.
+ */
+export function extractDigits(utterance: string, _lang?: Lang): string {
+  const normalized = normalizeUnicodeDigits(utterance).toLowerCase().trim();
+  if (!normalized) return '';
+
+  // Split words and digits cleanly even if glued together (e.g. "123four", "double5")
+  const rawTokens = normalized
+    .replace(/(\d)([^\d\s,;:.!?/|।\-–—])/g, '$1 $2')
+    .replace(/([^\d\s,;:.!?/|।\-–—])(\d)/g, '$1 $2')
+    .split(/[\s,;:.!?/|।\-–—'"()]+/)
+    .filter(Boolean);
+
+  let result = '';
+  let pendingMultiplier = 1;
+
+  for (let i = 0; i < rawTokens.length; i++) {
+    const token = rawTokens[i];
+    const prev = i > 0 ? rawTokens[i - 1] : undefined;
+    const next = i + 1 < rawTokens.length ? rawTokens[i + 1] : undefined;
+
+    if (token in MULTIPLIER_WORDS) {
+      pendingMultiplier = MULTIPLIER_WORDS[token];
+      continue;
+    }
+
+    if (token in TENS_PREFIX_WORDS) {
+      const tensVal = TENS_PREFIX_WORDS[token];
+      const nextDigit =
+        next !== undefined ? resolveDigitToken(next, token, rawTokens[i + 2]) : null;
+      if (nextDigit !== null && nextDigit.length === 1 && nextDigit !== '0') {
+        const combined = String(tensVal + Number(nextDigit));
+        result += pendingMultiplier > 1 ? combined[0].repeat(pendingMultiplier) + combined.slice(1) : combined;
+        pendingMultiplier = 1;
+        i++; // consume unit token
+      } else {
+        result += String(tensVal);
+        pendingMultiplier = 1;
+      }
+      continue;
+    }
+
+    const resolved = resolveDigitToken(token, prev, next);
+    if (resolved !== null) {
+      if (pendingMultiplier > 1) {
+        if (resolved.length === 1) {
+          result += resolved.repeat(pendingMultiplier);
+        } else {
+          result += resolved[0].repeat(pendingMultiplier) + resolved.slice(1);
+        }
+        pendingMultiplier = 1;
+      } else {
+        result += resolved;
+      }
+    } else {
+      // Non-number word resets pending multiplier if any
+      pendingMultiplier = 1;
+    }
+  }
+
+  return result;
+}
+
+/**
+ * Formats a digit string into space-separated groups of three (e.g. "041 234 567 890").
+ */
+export function formatDigitsInGroupsOfThree(digits: string): string {
+  const clean = digits.replace(/\D/g, '');
+  if (!clean) return '';
+  const groups: string[] = [];
+  for (let i = 0; i < clean.length; i += 3) {
+    groups.push(clean.slice(i, i + 3));
+  }
+  return groups.join(' ');
+}

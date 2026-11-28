@@ -1,0 +1,42 @@
+[
+  {
+    "applicationNumber": "20260101",
+    "mobile": "9840123456",
+    "applicantName": "Ravi Kumar",
+    "certificateType": "Income Certificate",
+    "status": "approved",
+    "statusDetail": "Approved and ready for download at e-Sevai."
+  },
+  {
+    "applicationNumber": "20260202",
+    "mobile": "9443210987",
+    "applicantName": "Lakshmi Sundaram",
+    "certificateType": "Community Certificate",
+    "status": "pending",
+    "statusDetail": "Pending Tahsildar verification, expected in 3 days."
+  },
+  {
+    "applicationNumber": "20260303",
+    "mobile": "9789011223",
+    "applicantName": "Murugan Velu",
+    "certificateType": "Nativity Certificate",
+    "status": "ready",
+    "statusDetail": "Ready for collection at your Taluk e-Sevai centre."
+  },
+  {
+    "applicationNumber": "20260404",
+    "mobile": "9841556677",
+    "applicantName": "Meena Devi",
+    "certificateType": "Senior Citizen Certificate",
+    "status": "approved",
+    "statusDetail": "Approved on 24 November and signed digitally."
+  },
+  {
+    "applicationNumber": "20260505",
+    "mobile": "9003112233",
+    "applicantName": "Karthik Raja",
+    "certificateType": "First Graduate Certificate",
+    "status": "pending",
+    "statusDetail": "Under Revenue Inspector review."
+  }
+]

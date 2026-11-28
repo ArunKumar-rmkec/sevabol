@@ -1,0 +1,346 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { BillCard } from './components/BillCard';
+import { Keypad } from './components/Keypad';
+import { LanguagePicker } from './components/LanguagePicker';
+import {
+  createInitialState,
+  handleSilence,
+  stepDialog,
+  submitKeypadDigits,
+} from './core/dialog';
+import { STRINGS } from './core/strings';
+import type { DialogState, DialogUI, Lang } from './core/types';
+import { isSpeechRecognitionSupported, startListening } from './speech/stt';
+import {
+  isVoiceAvailableForLang,
+  speakText,
+  stopSpeaking,
+  subscribeVoicesChanged,
+} from './speech/tts';
+
+const SILENCE_TIMEOUT_MS = 8000;
+
+export function App() {
+  const isDemoMode = useMemo(() => {
+    if (typeof window === 'undefined') return false;
+    return new URLSearchParams(window.location.search).get('demo') === '1';
+  }, []);
+
+  const [selectedLang, setSelectedLang] = useState<Lang | null>(null);
+  const [dialogState, setDialogState] = useState<DialogState>(() =>
+    createInitialState('en'),
+  );
+  const [dialogUI, setDialogUI] = useState<DialogUI>({ showKeypad: false });
+  const [reply, setReply] = useState('');
+  const [userSaid, setUserSaid] = useState('');
+  const [isListening, setIsListening] = useState(false);
+  const [isSpeaking, setIsSpeaking] = useState(false);
+  const [voiceAvailable, setVoiceAvailable] = useState(true);
+  const [demoText, setDemoText] = useState('');
+  const [micError, setMicError] = useState<string | null>(null);
+
+  const stopListeningRef = useRef<(() => void) | null>(null);
+  const silenceTimerRef = useRef<number | null>(null);
+  const stateRef = useRef(dialogState);
+  stateRef.current = dialogState;
+
+  const activeLang: Lang = selectedLang ?? dialogState.lang;
+  const sttSupported = useMemo(() => isSpeechRecognitionSupported(), []);
+
+  useEffect(() => {
+    const checkVoice = () => {
+      setVoiceAvailable(isVoiceAvailableForLang(activeLang));
+    };
+    checkVoice();
+    return subscribeVoicesChanged(checkVoice);
+  }, [activeLang]);
+
+  const clearSilenceTimer = useCallback(() => {
+    if (silenceTimerRef.current !== null) {
+      window.clearTimeout(silenceTimerRef.current);
+      silenceTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      clearSilenceTimer();
+      stopListeningRef.current?.();
+      stopSpeaking();
+    };
+  }, [clearSilenceTimer]);
+
+  const speakReply = useCallback((text: string, lang: Lang) => {
+    if (!text) return;
+    speakText(text, lang, {
+      onStart: () => setIsSpeaking(true),
+      onEnd: () => setIsSpeaking(false),
+    });
+  }, []);
+
+  const applyResult = useCallback(
+    (result: ReturnType<typeof stepDialog>) => {
+      setDialogState(result.state);
+      setDialogUI(result.ui);
+      setSelectedLang(result.state.lang);
+      if (result.reply) {
+        setReply(result.reply);
+        speakReply(result.reply, result.state.lang);
+      }
+    },
+    [speakReply],
+  );
+
+  const processUtterance = useCallback(
+    (utterance: string) => {
+      const cleaned = utterance.trim();
+      if (!cleaned) return;
+      clearSilenceTimer();
+      stopSpeaking();
+      setMicError(null);
+      setUserSaid(cleaned);
+      const current = stateRef.current;
+      const result = stepDialog(current, cleaned, current.lang);
+      applyResult(result);
+    },
+    [applyResult, clearSilenceTimer],
+  );
+
+  const handleSelectLanguage = (lang: Lang) => {
+    const initial = createInitialState(lang);
+    const greeting = STRINGS[lang].greeting;
+    setSelectedLang(lang);
+    setDialogState(initial);
+    setDialogUI({ showKeypad: false });
+    setUserSaid('');
+    setReply(greeting);
+    setMicError(null);
+    speakReply(greeting, lang);
+  };
+
+  const handleSwitchLanguage = (lang: Lang) => {
+    stopSpeaking();
+    const current = stateRef.current;
+    const isFresh =
+      current.step === 'greeting' &&
+      current.history.length === 0 &&
+      !userSaid;
+    if (isFresh) {
+      handleSelectLanguage(lang);
+      return;
+    }
+    setSelectedLang(lang);
+    setDialogState((prev) => ({ ...prev, lang }));
+  };
+
+  const handleMicToggle = () => {
+    if (isListening) {
+      clearSilenceTimer();
+      stopListeningRef.current?.();
+      stopListeningRef.current = null;
+      setIsListening(false);
+      return;
+    }
+
+    stopSpeaking();
+    setMicError(null);
+    setIsListening(true);
+
+    clearSilenceTimer();
+    silenceTimerRef.current = window.setTimeout(() => {
+      stopListeningRef.current?.();
+      stopListeningRef.current = null;
+      setIsListening(false);
+      const current = stateRef.current;
+      const silenceResult = handleSilence(current, current.lang);
+      setDialogState(silenceResult.state);
+      if (silenceResult.reply) {
+        setReply(silenceResult.reply);
+        speakReply(silenceResult.reply, silenceResult.state.lang);
+      }
+    }, SILENCE_TIMEOUT_MS);
+
+    stopListeningRef.current = startListening({
+      lang: activeLang,
+      onInterim: (interim) => {
+        setUserSaid(interim);
+      },
+      onResult: (finalText) => {
+        setIsListening(false);
+        stopListeningRef.current = null;
+        processUtterance(finalText);
+      },
+      onError: (code) => {
+        clearSilenceTimer();
+        setIsListening(false);
+        stopListeningRef.current = null;
+        if (code === 'not-allowed' || code === 'not-supported') {
+          setMicError(code);
+        }
+      },
+      onEnd: () => {
+        setIsListening(false);
+        stopListeningRef.current = null;
+      },
+    });
+  };
+
+  const handleDemoSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    if (!demoText.trim()) return;
+    processUtterance(demoText);
+    setDemoText('');
+  };
+
+  const handleKeypadSubmit = (digits: string) => {
+    clearSilenceTimer();
+    stopSpeaking();
+    setUserSaid(digits);
+    const current = stateRef.current;
+    const result = submitKeypadDigits(current, digits, current.lang);
+    applyResult(result);
+  };
+
+  if (selectedLang === null) {
+    return <LanguagePicker onSelect={handleSelectLanguage} />;
+  }
+
+  const s = STRINGS[activeLang];
+
+  return (
+    <main className="app-shell">
+      <header className="top-bar">
+        <div className="top-brand">
+          <span className="brand-dot" aria-hidden="true" />
+          <div>
+            <h1 className="top-title">SevaBol</h1>
+            <p className="top-subtitle">{s.ui.subtitle}</p>
+          </div>
+        </div>
+
+        <div className="lang-pills" role="group" aria-label={s.ui.changeLang}>
+          {(['ta', 'hi', 'en'] as Lang[]).map((code) => (
+            <button
+              key={code}
+              type="button"
+              data-testid={`lang-${code}`}
+              className={`lang-pill ${activeLang === code ? 'lang-pill-active' : ''}`}
+              onClick={() => handleSwitchLanguage(code)}
+            >
+              {code === 'ta' ? 'தமிழ்' : code === 'hi' ? 'हिन्दी' : 'EN'}
+            </button>
+          ))}
+        </div>
+      </header>
+
+      {!voiceAvailable && (
+        <div className="voice-banner" role="status">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+            <line x1="23" y1="9" x2="17" y2="15" />
+            <line x1="17" y1="9" x2="23" y2="15" />
+          </svg>
+          <span>{s.ui.voiceUnavailable}</span>
+        </div>
+      )}
+
+      <section className="captions-area" aria-live="polite">
+        <div className="caption-card reply-card">
+          <div className="caption-header">
+            <span className="caption-label">{s.ui.sevaBol}</span>
+            <button
+              type="button"
+              className={`replay-btn ${isSpeaking ? 'replay-btn-active' : ''}`}
+              aria-label={s.ui.replay}
+              title={s.ui.replay}
+              onClick={() => speakReply(reply, activeLang)}
+            >
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+                <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+              </svg>
+            </button>
+          </div>
+          <p className="caption-text reply-text" data-testid="reply">
+            {reply}
+          </p>
+        </div>
+
+        <div className="caption-card user-card">
+          <span className="caption-label">{s.ui.youSaid}</span>
+          <p className="caption-text user-text" data-testid="user-said">
+            {userSaid}
+          </p>
+        </div>
+      </section>
+
+      {dialogUI.billCard && <BillCard bill={dialogUI.billCard} lang={activeLang} />}
+
+      {dialogUI.showKeypad && (
+        <Keypad
+          lang={activeLang}
+          maxLength={dialogUI.keypadLength ?? 12}
+          onSubmit={handleKeypadSubmit}
+        />
+      )}
+
+      {isDemoMode && (
+        <form className="demo-bar" onSubmit={handleDemoSubmit}>
+          <input
+            type="text"
+            className="demo-input"
+            data-testid="demo-input"
+            value={demoText}
+            onChange={(e) => setDemoText(e.target.value)}
+            placeholder={s.ui.demoPlaceholder}
+            aria-label={s.ui.demoPlaceholder}
+          />
+          <button type="submit" className="demo-send" data-testid="demo-send">
+            {s.ui.demoSend}
+          </button>
+        </form>
+      )}
+
+      <section className="mic-dock">
+        <button
+          type="button"
+          className={`mic-btn ${isListening ? 'mic-btn-listening' : ''}`}
+          onClick={handleMicToggle}
+          aria-pressed={isListening}
+          aria-label={isListening ? s.ui.listening : s.ui.tapToSpeak}
+        >
+          <span className="mic-ring" aria-hidden="true" />
+          <svg viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
+            <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
+            <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+            <line x1="12" y1="19" x2="12" y2="22" />
+          </svg>
+        </button>
+        <p className="mic-hint">
+          {isListening
+            ? s.ui.listening
+            : micError === 'not-supported' || !sttSupported
+              ? '?demo=1'
+              : s.ui.tapToSpeak}
+        </p>
+      </section>
+
+      {dialogState.history.length > 0 && (
+        <section className="card history-card" aria-label={s.ui.historyTitle}>
+          <span className="card-kicker">{s.ui.historyTitle}</span>
+          <ul className="history-list">
+            {dialogState.history.map((item) => (
+              <li key={item.id} className="history-item">
+                <span>{item.summary}</span>
+                <span className="history-tag">{item.timestamp}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </main>
+  );
+}
+
+export default App;

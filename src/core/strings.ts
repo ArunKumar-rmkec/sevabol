@@ -1,0 +1,268 @@
+import type { CertificateRecord, Lang } from './types';
+
+export interface LanguageStrings {
+  nativeName: string;
+  bcp47: string;
+  greeting: string;
+  askConsumerNumber: string;
+  repromptConsumerNumber: (heardCount: number) => string;
+  showKeypadConsumer: string;
+  confirmNumber: (groupedDigits: string) => string;
+  consumerNotFound: string;
+  billStatusUnpaid: (name: string, amount: number, dueDate: string) => string;
+  billStatusPaid: (name: string, amount: number) => string;
+  confirmPayment: (amount: number, dueDate: string) => string;
+  paymentSuccess: (amount: number) => string;
+  paymentCancelled: string;
+  alreadyPaid: (amount: number) => string;
+  askCertId: string;
+  repromptCertId: (heardCount: number) => string;
+  showKeypadCert: string;
+  certNotFound: string;
+  certStatusResult: (cert: CertificateRecord) => string;
+  unclearIntent: string;
+  anythingElsePrompt: string;
+  goodbye: string;
+  ui: {
+    subtitle: string;
+    tapToSpeak: string;
+    listening: string;
+    youSaid: string;
+    sevaBol: string;
+    replay: string;
+    voiceUnavailable: string;
+    changeLang: string;
+    billCardTitle: string;
+    consumerLabel: string;
+    amountLabel: string;
+    dueLabel: string;
+    statusLabel: string;
+    paidLabel: string;
+    unpaidLabel: string;
+    historyTitle: string;
+    keypadTitle: string;
+    keypadSubmit: string;
+    keypadClear: string;
+    demoPlaceholder: string;
+    demoSend: string;
+  };
+}
+
+const CERT_TYPE_MAP: Record<string, { ta: string; hi: string }> = {
+  'Income Certificate': { ta: 'வருமானச் சான்றிதழ்', hi: 'आय प्रमाणपत्र' },
+  'Community Certificate': { ta: 'சாதிச் சான்றிதழ்', hi: 'जाति प्रमाणपत्र' },
+  'Nativity Certificate': { ta: 'இருப்பிடச் சான்றிதழ்', hi: 'निवास प्रमाणपत्र' },
+  'Senior Citizen Certificate': { ta: 'மூத்த குடிமக்கள் சான்றிதழ்', hi: 'वरिष्ठ नागरिक प्रमाणपत्र' },
+  'First Graduate Certificate': { ta: 'முதல் பட்டதாரி சான்றிதழ்', hi: 'प्रथम स्नातक प्रमाणपत्र' },
+};
+
+const CERT_STATUS_MAP: Record<CertificateRecord['status'], { en: string; ta: string; hi: string }> = {
+  approved: {
+    en: 'approved and ready to download',
+    ta: 'ஒப்புதல் அளிக்கப்பட்டு தயாராக உள்ளது',
+    hi: 'स्वीकृत और डाउनलोड के लिए तैयार',
+  },
+  pending: {
+    en: 'pending officer verification',
+    ta: 'அதிகாரி சரிபார்ப்பில் உள்ளது',
+    hi: 'अधिकारी जांच के लिए लंबित',
+  },
+  ready: {
+    en: 'ready for collection at e-Sevai',
+    ta: 'இ-சேவை மையத்தில் தயாராக உள்ளது',
+    hi: 'ई-सेवा केंद्र पर तैयार',
+  },
+};
+
+export const STRINGS: Record<Lang, LanguageStrings> = {
+  en: {
+    nativeName: 'English',
+    bcp47: 'en-IN',
+    greeting:
+      "Vanakkam! I'm SevaBol. You can check your bill, pay it, or check a certificate. What do you need?",
+    askConsumerNumber: 'Please say your 12-digit consumer number.',
+    repromptConsumerNumber: (count) =>
+      count > 0
+        ? `I heard ${count} digits. Say all 12 digits.`
+        : "Sorry, didn't catch that. Say your 12-digit number.",
+    showKeypadConsumer: 'Please enter your 12-digit number on the keypad.',
+    confirmNumber: (grouped) => `Your number is ${grouped}. Is that right?`,
+    consumerNotFound: 'Number not found. Please say another 12-digit number.',
+    billStatusUnpaid: (name, amount, dueDate) =>
+      `${name}'s bill is ₹${amount}, due ${dueDate}, unpaid. Anything else?`,
+    billStatusPaid: (name, amount) =>
+      `${name}'s bill of ₹${amount} is paid. Anything else?`,
+    confirmPayment: (amount, dueDate) =>
+      `Your bill is ₹${amount}, due on ${dueDate}. Shall I pay it with UPI?`,
+    paymentSuccess: (amount) =>
+      `Paid. ₹${amount}. I've sent you an SMS receipt. Anything else?`,
+    paymentCancelled: 'Payment cancelled. Anything else?',
+    alreadyPaid: (amount) =>
+      `Bill of ₹${amount} is already paid. Anything else?`,
+    askCertId: 'Say your 8-digit application or 10-digit mobile number.',
+    repromptCertId: (count) =>
+      count > 0
+        ? `I heard ${count} digits. Say 8 or 10 digits.`
+        : "Sorry, didn't catch that. Say application or mobile number.",
+    showKeypadCert: 'Please enter your application or mobile number on keypad.',
+    certNotFound: 'Certificate not found. Please say another number.',
+    certStatusResult: (cert) =>
+      `Your ${cert.certificateType} is ${CERT_STATUS_MAP[cert.status].en}. Anything else?`,
+    unclearIntent:
+      'You can check your bill, pay it, or check a certificate.',
+    anythingElsePrompt:
+      'What else: check bill, pay bill, or certificate status?',
+    goodbye: 'Thank you for using SevaBol. Vanakkam!',
+    ui: {
+      subtitle: 'Voice Public Services',
+      tapToSpeak: 'Tap mic & speak',
+      listening: 'Listening… speak clearly',
+      youSaid: 'You said',
+      sevaBol: 'SevaBol',
+      replay: 'Replay voice',
+      voiceUnavailable: 'Voice unavailable on device — showing captions',
+      changeLang: 'Language',
+      billCardTitle: 'Electricity Bill (TANGEDCO)',
+      consumerLabel: 'Consumer No',
+      amountLabel: 'Amount',
+      dueLabel: 'Due Date',
+      statusLabel: 'Status',
+      paidLabel: 'Paid',
+      unpaidLabel: 'Unpaid',
+      historyTitle: 'Recent Activity',
+      keypadTitle: 'Enter Number',
+      keypadSubmit: 'Submit',
+      keypadClear: 'Clear',
+      demoPlaceholder: 'Type what you would say…',
+      demoSend: 'Send',
+    },
+  },
+  ta: {
+    nativeName: 'தமிழ்',
+    bcp47: 'ta-IN',
+    greeting:
+      'வணக்கம்! நான் சேவாபோல். மின்சார பில் பார்க்கலாம், கட்டலாம், அல்லது சான்றிதழ் நிலை அறியலாம். என்ன வேண்டும்?',
+    askConsumerNumber: 'உங்கள் 12 இலக்க மின் நுகர்வோர் எண்ணைச் சொல்லுங்கள்.',
+    repromptConsumerNumber: (count) =>
+      count > 0
+        ? `${count} எண்கள் கேட்டன. 12 எண்களும் சொல்லுங்கள்.`
+        : 'புரியவில்லை. 12 இலக்க எண்ணைச் சொல்லுங்கள்.',
+    showKeypadConsumer: 'கீழே உள்ள எண் பலகையில் 12 இலக்க எண்ணை அழுத்துங்கள்.',
+    confirmNumber: (grouped) => `உங்கள் எண் ${grouped}. இது சரியா?`,
+    consumerNotFound: 'இந்த எண் கிடைக்கவில்லை. வேறு 12 இலக்க எண் சொல்லுங்கள்.',
+    billStatusUnpaid: (name, amount, dueDate) =>
+      `${name} பில் ₹${amount}, கடைசி தேதி ${dueDate}, கட்டவில்லை. வேறு உதவி?`,
+    billStatusPaid: (name, amount) =>
+      `${name} பில் ₹${amount} ஏற்கனவே கட்டப்பட்டது. வேறு உதவி?`,
+    confirmPayment: (amount, dueDate) =>
+      `உங்கள் பில் ₹${amount}, கடைசி தேதி ${dueDate}. UPI மூலம் கட்டலாமா?`,
+    paymentSuccess: (amount) =>
+      `கட்டப்பட்டது. ₹${amount}. SMS ரசீது அனுப்பப்பட்டது. வேறு உதவி?`,
+    paymentCancelled: 'பணம் கட்டுவது ரத்து செய்யப்பட்டது. வேறு உதவி?',
+    alreadyPaid: (amount) =>
+      `₹${amount} பில் ஏற்கனவே கட்டப்பட்டுவிட்டது. வேறு உதவி?`,
+    askCertId: 'உங்கள் 8 இலக்க விண்ணப்ப எண் அல்லது 10 இலக்க மொபைல் எண்ணைச் சொல்லுங்கள்.',
+    repromptCertId: (count) =>
+      count > 0
+        ? `${count} எண்கள் கேட்டன. 8 அல்லது 10 எண் சொல்லுங்கள்.`
+        : 'புரியவில்லை. விண்ணப்ப அல்லது மொபைல் எண் சொல்லுங்கள்.',
+    showKeypadCert: 'கீழே உள்ள எண் பலகையில் விண்ணப்ப அல்லது மொபைல் எண்ணை அழுத்துங்கள்.',
+    certNotFound: 'சான்றிதழ் விவரம் கிடைக்கவில்லை. வேறு எண் சொல்லுங்கள்.',
+    certStatusResult: (cert) => {
+      const taType = CERT_TYPE_MAP[cert.certificateType]?.ta ?? cert.certificateType;
+      return `உங்கள் ${taType} ${CERT_STATUS_MAP[cert.status].ta}. வேறு உதவி?`;
+    },
+    unclearIntent:
+      'மின் பில் பார்க்கலாம், கட்டலாம், அல்லது சான்றிதழ் நிலை அறியலாம்.',
+    anythingElsePrompt:
+      'வேறு என்ன வேண்டும்: பில் பார்க்க, கட்ட, அல்லது சான்றிதழ்?',
+    goodbye: 'சேவாபோல் பயன்படுத்தியதற்கு நன்றி. வணக்கம்!',
+    ui: {
+      subtitle: 'குரல் வழி பொதுச் சேவைகள்',
+      tapToSpeak: 'மைக்கைத் தட்டிப் பேசுங்கள்',
+      listening: 'கேட்கிறேன்… தெளிவாகப் பேசுங்கள்',
+      youSaid: 'நீங்கள் சொன்னது',
+      sevaBol: 'சேவாபோல்',
+      replay: 'மீண்டும் கேட்க',
+      voiceUnavailable: 'தமிழ் குரல் இல்லை — எழுத்து வடிவில் பார்க்கவும்',
+      changeLang: 'மொழி',
+      billCardTitle: 'மின்சார பில் (TANGEDCO)',
+      consumerLabel: 'நுகர்வோர் எண்',
+      amountLabel: 'தொகை',
+      dueLabel: 'கடைசி தேதி',
+      statusLabel: 'நிலை',
+      paidLabel: 'கட்டப்பட்டது',
+      unpaidLabel: 'கட்டவில்லை',
+      historyTitle: 'சமீபத்திய செயல்பாடுகள்',
+      keypadTitle: 'எண்ணை உள்ளிடவும்',
+      keypadSubmit: 'சமர்ப்பி',
+      keypadClear: 'அழி',
+      demoPlaceholder: 'நீங்கள் பேசுவதை இங்கே தட்டச்சு செய்யுங்கள்…',
+      demoSend: 'அனுப்பு',
+    },
+  },
+  hi: {
+    nativeName: 'हिन्दी',
+    bcp47: 'hi-IN',
+    greeting:
+      'नमस्ते! मैं सेवाबोल हूँ। आप बिजली बिल देख सकते हैं, भर सकते हैं, या प्रमाणपत्र स्थिति जान सकते हैं। क्या चाहिए?',
+    askConsumerNumber: 'कृपया अपना 12 अंकों का बिजली नंबर बताएं।',
+    repromptConsumerNumber: (count) =>
+      count > 0
+        ? `${count} अंक सुने। पूरे 12 अंक बताएं।`
+        : 'समझ नहीं आया। कृपया 12 अंक बताएं।',
+    showKeypadConsumer: 'कृपया नीचे कीपैड पर 12 अंकों का नंबर दबाएं।',
+    confirmNumber: (grouped) => `आपका नंबर ${grouped} है। क्या यह सही है?`,
+    consumerNotFound: 'यह नंबर नहीं मिला। कृपया दूसरा 12 अंकों का नंबर बताएं।',
+    billStatusUnpaid: (name, amount, dueDate) =>
+      `${name} का बिल ₹${amount} बाकी है, अंतिम तिथि ${dueDate}। और कुछ?`,
+    billStatusPaid: (name, amount) =>
+      `${name} का ₹${amount} बिल जमा हो चुका है। और कुछ?`,
+    confirmPayment: (amount, dueDate) =>
+      `आपका बिल ₹${amount} है, अंतिम तिथि ${dueDate}। UPI से भर दूँ?`,
+    paymentSuccess: (amount) =>
+      `₹${amount} जमा हो गया। SMS रसीद भेज दी है। और कुछ?`,
+    paymentCancelled: 'भुगतान रद्द कर दिया गया। और कुछ?',
+    alreadyPaid: (amount) =>
+      `₹${amount} का बिल पहले से जमा है। और कुछ?`,
+    askCertId: 'अपना 8 अंकों का आवेदन नंबर या 10 अंकों का मोबाइल नंबर बताएं।',
+    repromptCertId: (count) =>
+      count > 0
+        ? `${count} अंक सुने। 8 या 10 अंक बताएं।`
+        : 'समझ नहीं आया। आवेदन या मोबाइल नंबर बताएं।',
+    showKeypadCert: 'कृपया कीपैड पर आवेदन या मोबाइल नंबर दर्ज करें।',
+    certNotFound: 'प्रमाणपत्र नहीं मिला। कृपया दूसरा नंबर बताएं।',
+    certStatusResult: (cert) => {
+      const hiType = CERT_TYPE_MAP[cert.certificateType]?.hi ?? cert.certificateType;
+      return `आपका ${hiType} ${CERT_STATUS_MAP[cert.status].hi} है। और कुछ?`;
+    },
+    unclearIntent:
+      'आप बिजली बिल देख सकते हैं, भर सकते हैं, या प्रमाणपत्र जांचें।',
+    anythingElsePrompt:
+      'क्या चाहिए: बिल देखना, बिल भरना, या प्रमाणपत्र स्थिति?',
+    goodbye: 'सेवाबोल उपयोग करने के लिए धन्यवाद। नमस्ते!',
+    ui: {
+      subtitle: 'आवाज़ से सरकारी सेवाएँ',
+      tapToSpeak: 'माइक दबाकर बोलें',
+      listening: 'सुन रहा हूँ… साफ़ बोलें',
+      youSaid: 'आपने कहा',
+      sevaBol: 'सेवाबोल',
+      replay: 'फिर से सुनें',
+      voiceUnavailable: 'हिन्दी आवाज़ उपलब्ध नहीं — कैप्शन देखें',
+      changeLang: 'भाषा',
+      billCardTitle: 'बिजली बिल (TANGEDCO)',
+      consumerLabel: 'उपभोक्ता नंबर',
+      amountLabel: 'राशि',
+      dueLabel: 'अंतिम तिथि',
+      statusLabel: 'स्थिति',
+      paidLabel: 'जमा हो चुका',
+      unpaidLabel: 'बाकी है',
+      historyTitle: 'हाल की गतिविधि',
+      keypadTitle: 'नंबर दर्ज करें',
+      keypadSubmit: 'भेजें',
+      keypadClear: 'मिटाएं',
+      demoPlaceholder: 'जो बोलना है यहाँ लिखें…',
+      demoSend: 'भेजें',
+    },
+  },
+};

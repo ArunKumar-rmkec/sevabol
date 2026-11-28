@@ -1,0 +1,37 @@
+[
+  {
+    "consumerNumber": "041234567890",
+    "name": "Ravi Kumar",
+    "amount": 640,
+    "dueDate": "5 December",
+    "paid": false
+  },
+  {
+    "consumerNumber": "059876543210",
+    "name": "Lakshmi Sundaram",
+    "amount": 420,
+    "dueDate": "28 November",
+    "paid": true
+  },
+  {
+    "consumerNumber": "012233445566",
+    "name": "Murugan Velu",
+    "amount": 1180,
+    "dueDate": "10 December",
+    "paid": false
+  },
+  {
+    "consumerNumber": "078112233445",
+    "name": "Meena Devi",
+    "amount": 310,
+    "dueDate": "12 December",
+    "paid": false
+  },
+  {
+    "consumerNumber": "031020304050",
+    "name": "Karthik Raja",
+    "amount": 890,
+    "dueDate": "20 November",
+    "paid": true
+  }
+]

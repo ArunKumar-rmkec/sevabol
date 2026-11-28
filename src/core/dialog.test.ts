@@ -1,0 +1,214 @@
+import { describe, expect, it } from 'vitest';
+import {
+  createInitialState,
+  handleSilence,
+  stepDialog,
+  submitKeypadDigits,
+} from './dialog';
+
+describe('dialog state machine — bill status flow', () => {
+  it('completes bill status end-to-end in English with spoken words and confirmation', () => {
+    let state = createInitialState('en');
+
+    const r1 = stepDialog(state, 'check my electricity bill', 'en');
+    state = r1.state;
+    expect(state.step).toBe('ask_consumer_number');
+    expect(r1.reply).toContain('12-digit');
+
+    const r2 = stepDialog(
+      state,
+      'zero four one two three four five six seven eight nine zero',
+      'en',
+    );
+    state = r2.state;
+    expect(state.step).toBe('confirm_consumer_number');
+    expect(r2.reply).toContain('041 234 567 890');
+
+    const r3 = stepDialog(state, 'yes', 'en');
+    state = r3.state;
+    expect(state.step).toBe('anything_else');
+    expect(r3.reply).toContain('640');
+    expect(r3.reply).toContain('5 December');
+    expect(r3.reply.toLowerCase()).toContain('unpaid');
+    expect(r3.ui.billCard?.consumerNumber).toBe('041234567890');
+    expect(state.history).toHaveLength(1);
+  });
+
+  it('completes bill status in Tamil script with Tamil number words', () => {
+    let state = createInitialState('ta');
+
+    const r1 = stepDialog(state, 'என் மின்சார பில் எவ்வளவு', 'ta');
+    state = r1.state;
+    expect(state.step).toBe('ask_consumer_number');
+
+    const r2 = stepDialog(
+      state,
+      'பூஜ்ஜியம் நான்கு ஒன்று இரண்டு மூன்று நான்கு ஐந்து ஆறு ஏழு எட்டு ஒன்பது பூஜ்ஜியம்',
+      'ta',
+    );
+    state = r2.state;
+    expect(state.step).toBe('confirm_consumer_number');
+    expect(r2.reply).toContain('041 234 567 890');
+
+    const r3 = stepDialog(state, 'ஆமாம்', 'ta');
+    state = r3.state;
+    expect(state.step).toBe('anything_else');
+    expect(r3.reply).toContain('640');
+    expect(r3.ui.billCard?.name).toBe('Ravi Kumar');
+  });
+
+  it('completes bill status in Hindi Devanagari with Hindi number words', () => {
+    let state = createInitialState('hi');
+
+    const r1 = stepDialog(state, 'मेरा बिजली बिल कितना है', 'hi');
+    state = r1.state;
+    expect(state.step).toBe('ask_consumer_number');
+
+    const r2 = stepDialog(
+      state,
+      'शून्य चार एक दो तीन चार पाँच छह सात आठ नौ शून्य',
+      'hi',
+    );
+    state = r2.state;
+    expect(state.step).toBe('confirm_consumer_number');
+    expect(r2.reply).toContain('041 234 567 890');
+
+    const r3 = stepDialog(state, 'हाँ', 'hi');
+    state = r3.state;
+    expect(state.step).toBe('anything_else');
+    expect(r3.reply).toContain('640');
+    expect(r3.ui.billCard?.amount).toBe(640);
+  });
+
+  it('re-asks only the number when user says no to read-back', () => {
+    let state = createInitialState('en');
+    state = stepDialog(state, 'bill status', 'en').state;
+    state = stepDialog(state, '041234567890', 'en').state;
+    expect(state.step).toBe('confirm_consumer_number');
+
+    const rNo = stepDialog(state, 'no, wrong number', 'en');
+    state = rNo.state;
+    expect(state.step).toBe('ask_consumer_number');
+    expect(state.pendingDigits).toBeNull();
+
+    const rRetry = stepDialog(state, '059876543210', 'en');
+    state = rRetry.state;
+    expect(rRetry.reply).toContain('059 876 543 210');
+
+    const rConfirm = stepDialog(state, 'yes', 'en');
+    expect(rConfirm.reply).toContain('420');
+    expect(rConfirm.reply.toLowerCase()).toContain('paid');
+  });
+
+  it('re-prompts twice on bad numbers then shows keypad on 3rd failure', () => {
+    let state = createInitialState('en');
+    state = stepDialog(state, 'check my bill', 'en').state;
+
+    const fail1 = stepDialog(state, '1234', 'en');
+    expect(fail1.ui.showKeypad).toBe(false);
+    expect(fail1.reply).toContain('4 digits');
+
+    const fail2 = stepDialog(fail1.state, '5678', 'en');
+    expect(fail2.ui.showKeypad).toBe(false);
+
+    const fail3 = stepDialog(fail2.state, 'gibberish', 'en');
+    expect(fail3.ui.showKeypad).toBe(true);
+    expect(fail3.ui.keypadLength).toBe(12);
+
+    const fromKeypad = submitKeypadDigits(fail3.state, '041234567890', 'en');
+    expect(fromKeypad.state.step).toBe('confirm_consumer_number');
+    expect(fromKeypad.ui.showKeypad).toBe(false);
+    expect(fromKeypad.reply).toContain('041 234 567 890');
+  });
+});
+
+describe('dialog state machine — bill pay & certificate status & rules', () => {
+  it('pays bill only on clear spoken yes and cancels on no', () => {
+    let state = createInitialState('en');
+    const rStart = stepDialog(state, 'pay bill 041234567890', 'en');
+    state = rStart.state;
+    expect(state.step).toBe('confirm_consumer_number');
+
+    const rAskPay = stepDialog(state, 'yes', 'en');
+    state = rAskPay.state;
+    expect(state.step).toBe('confirm_payment');
+    expect(rAskPay.reply).toBe(
+      'Your bill is ₹640, due on 5 December. Shall I pay it with UPI?',
+    );
+
+    const rCancel = stepDialog(state, 'no', 'en');
+    expect(rCancel.state.step).toBe('anything_else');
+    expect(rCancel.ui.receiptCard).toBeUndefined();
+    expect(rCancel.reply).toContain('cancelled');
+
+    // Now pay after checking bill
+    const rPayAgain = stepDialog(rCancel.state, 'pay it', 'en');
+    expect(rPayAgain.state.step).toBe('confirm_payment');
+
+    const rPaid = stepDialog(rPayAgain.state, 'yes', 'en');
+    expect(rPaid.state.step).toBe('anything_else');
+    expect(rPaid.ui.showUpiModal).toBe(true);
+    expect(rPaid.ui.receiptCard?.amount).toBe(640);
+    expect(rPaid.reply).toContain('Paid. ₹640');
+    expect(rPaid.state.paidConsumerNumbers).toContain('041234567890');
+  });
+
+  it('completes certificate status flow by application number or mobile', () => {
+    let state = createInitialState('en');
+
+    const r1 = stepDialog(state, 'check my income certificate', 'en');
+    state = r1.state;
+    expect(state.step).toBe('ask_cert_id');
+
+    const r2 = stepDialog(state, '9840123456', 'en');
+    state = r2.state;
+    expect(state.step).toBe('confirm_cert_id');
+    expect(r2.reply).toContain('984 012 345 6');
+
+    const r3 = stepDialog(state, 'yes', 'en');
+    expect(r3.state.step).toBe('anything_else');
+    expect(r3.ui.certificateCard?.applicationNumber).toBe('20260101');
+    expect(r3.reply).toContain('Income Certificate');
+  });
+
+  it('offers the 3 options on unclear intent', () => {
+    const state = createInitialState('en');
+    const r = stepDialog(state, 'tell me a joke', 'en');
+    expect(r.state.step).toBe('greeting');
+    expect(r.reply.toLowerCase()).toContain('bill');
+    expect(r.reply.toLowerCase()).toContain('certificate');
+  });
+
+  it('handles 8s silence by repeating once and cancelling payment', () => {
+    let state = createInitialState('en');
+    state = stepDialog(state, 'check my bill', 'en').state;
+
+    const s1 = handleSilence(state, 'en');
+    expect(s1.reply).toBe(state.lastPrompt);
+
+    const s2 = handleSilence(s1.state, 'en');
+    expect(s2.reply).toBe('');
+
+    // Silence in confirm_payment cancels immediately
+    let payState = createInitialState('en');
+    payState = stepDialog(payState, 'pay bill 041234567890', 'en').state;
+    payState = stepDialog(payState, 'yes', 'en').state;
+    expect(payState.step).toBe('confirm_payment');
+
+    const sCancel = handleSilence(payState, 'en');
+    expect(sCancel.state.step).toBe('anything_else');
+    expect(sCancel.reply).toContain('cancelled');
+  });
+
+  it('keeps dialog replies concise (under 15 words)', () => {
+    let state = createInitialState('en');
+    const r1 = stepDialog(state, 'check bill', 'en');
+    const r2 = stepDialog(r1.state, '041234567890', 'en');
+    const r3 = stepDialog(r2.state, 'yes', 'en');
+
+    for (const r of [r1, r2, r3]) {
+      const wordCount = r.reply.trim().split(/\s+/).length;
+      expect(wordCount).toBeLessThanOrEqual(15);
+    }
+  });
+});

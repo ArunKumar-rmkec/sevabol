@@ -1,0 +1,78 @@
+export type Lang = 'ta' | 'hi' | 'en';
+
+export type Intent =
+  | 'bill_status'
+  | 'bill_pay'
+  | 'certificate_status'
+  | 'yes'
+  | 'no'
+  | 'unknown';
+
+export type DialogStep =
+  | 'greeting'
+  | 'ask_consumer_number'
+  | 'confirm_consumer_number'
+  | 'confirm_payment'
+  | 'ask_cert_id'
+  | 'confirm_cert_id'
+  | 'anything_else';
+
+export interface ConsumerRecord {
+  consumerNumber: string;
+  name: string;
+  amount: number;
+  dueDate: string;
+  paid: boolean;
+}
+
+export interface CertificateRecord {
+  applicationNumber: string;
+  mobile: string;
+  applicantName: string;
+  certificateType: string;
+  status: 'approved' | 'pending' | 'ready';
+  statusDetail: string;
+}
+
+export interface HistoryItem {
+  id: string;
+  type: 'bill_status' | 'bill_pay' | 'certificate_status';
+  summary: string;
+  timestamp: string;
+}
+
+export interface ReceiptInfo {
+  consumerNumber: string;
+  name: string;
+  amount: number;
+  transactionId: string;
+  date: string;
+}
+
+export interface DialogUI {
+  showKeypad: boolean;
+  keypadLength?: number;
+  billCard?: ConsumerRecord;
+  receiptCard?: ReceiptInfo;
+  certificateCard?: CertificateRecord;
+  showUpiModal?: boolean;
+}
+
+export interface DialogState {
+  step: DialogStep;
+  lang: Lang;
+  pendingFlow: 'bill_status' | 'bill_pay' | 'certificate_status' | null;
+  pendingDigits: string | null;
+  lastConsumerNumber: string | null;
+  attempts: number;
+  silenceCount: number;
+  lastPrompt: string;
+  paidConsumerNumbers: string[];
+  history: HistoryItem[];
+}
+
+export interface DialogResult {
+  state: DialogState;
+  reply: string;
+  ui: DialogUI;
+}

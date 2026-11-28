@@ -1,0 +1,626 @@
+import consumersData from '../data/consumers.json';
+import certificatesData from '../data/certificates.json';
+import { detectIntent, detectSpokenLang } from './intent';
+import { extractDigits, formatDigitsInGroupsOfThree } from './numbers';
+import { STRINGS } from './strings';
+import type {
+  CertificateRecord,
+  ConsumerRecord,
+  DialogResult,
+  DialogState,
+  DialogUI,
+  Lang,
+} from './types';
+
+const CONSUMERS: ConsumerRecord[] = consumersData as ConsumerRecord[];
+const CERTIFICATES: CertificateRecord[] = certificatesData as CertificateRecord[];
+
+const EMPTY_UI: DialogUI = { showKeypad: false };
+
+function findConsumer(consumerNumber: string | null): ConsumerRecord | undefined {
+  if (!consumerNumber) return undefined;
+  return CONSUMERS.find((c) => c.consumerNumber === consumerNumber);
+}
+
+function findCertificate(idOrMobile: string | null): CertificateRecord | undefined {
+  if (!idOrMobile) return undefined;
+  return CERTIFICATES.find(
+    (c) => c.applicationNumber === idOrMobile || c.mobile === idOrMobile,
+  );
+}
+
+function withReply(
+  nextState: DialogState,
+  reply: string,
+  ui: DialogUI = EMPTY_UI,
+): DialogResult {
+  return {
+    state: {
+      ...nextState,
+      lastPrompt: reply,
+      silenceCount: 0,
+    },
+    reply,
+    ui,
+  };
+}
+
+export function createInitialState(lang: Lang = 'en'): DialogState {
+  return {
+    step: 'greeting',
+    lang,
+    pendingFlow: null,
+    pendingDigits: null,
+    lastConsumerNumber: null,
+    attempts: 0,
+    silenceCount: 0,
+    lastPrompt: STRINGS[lang].greeting,
+    paidConsumerNumbers: [],
+    history: [],
+  };
+}
+
+export function stepDialog(
+  state: DialogState,
+  utterance: string,
+  lang: Lang,
+): DialogResult {
+  const trimmed = utterance.trim();
+  const effectiveLang = detectSpokenLang(trimmed, lang);
+  const s = STRINGS[effectiveLang];
+
+  const baseState: DialogState = {
+    ...state,
+    lang: effectiveLang,
+  };
+
+  if (baseState.step === 'greeting' || baseState.step === 'anything_else') {
+    const intent = detectIntent(trimmed);
+    const digits = extractDigits(trimmed, effectiveLang);
+
+    if (intent === 'bill_status' || (intent === 'unknown' && digits.length === 12)) {
+      if (digits.length === 12) {
+        const grouped = formatDigitsInGroupsOfThree(digits);
+        return withReply(
+          {
+            ...baseState,
+            step: 'confirm_consumer_number',
+            pendingFlow: 'bill_status',
+            pendingDigits: digits,
+            attempts: 0,
+          },
+          s.confirmNumber(grouped),
+        );
+      }
+      return withReply(
+        {
+          ...baseState,
+          step: 'ask_consumer_number',
+          pendingFlow: 'bill_status',
+          pendingDigits: null,
+          attempts: 0,
+        },
+        s.askConsumerNumber,
+      );
+    }
+
+    if (intent === 'bill_pay') {
+      if (digits.length === 12) {
+        const grouped = formatDigitsInGroupsOfThree(digits);
+        return withReply(
+          {
+            ...baseState,
+            step: 'confirm_consumer_number',
+            pendingFlow: 'bill_pay',
+            pendingDigits: digits,
+            attempts: 0,
+          },
+          s.confirmNumber(grouped),
+        );
+      }
+
+      if (
+        digits.length === 0 &&
+        baseState.step === 'anything_else' &&
+        baseState.lastConsumerNumber
+      ) {
+        const consumer = findConsumer(baseState.lastConsumerNumber);
+        if (consumer) {
+          const isPaid =
+            consumer.paid ||
+            baseState.paidConsumerNumbers.includes(consumer.consumerNumber);
+          const effectiveConsumer = { ...consumer, paid: isPaid };
+          if (isPaid) {
+            return withReply(
+              {
+                ...baseState,
+                step: 'anything_else',
+                pendingFlow: null,
+                pendingDigits: null,
+              },
+              s.alreadyPaid(consumer.amount),
+              { showKeypad: false, billCard: effectiveConsumer },
+            );
+          }
+          return withReply(
+            {
+              ...baseState,
+              step: 'confirm_payment',
+              pendingFlow: 'bill_pay',
+              pendingDigits: consumer.consumerNumber,
+              attempts: 0,
+            },
+            s.confirmPayment(consumer.amount, consumer.dueDate),
+            { showKeypad: false, billCard: effectiveConsumer },
+          );
+        }
+      }
+
+      return withReply(
+        {
+          ...baseState,
+          step: 'ask_consumer_number',
+          pendingFlow: 'bill_pay',
+          pendingDigits: null,
+          attempts: 0,
+        },
+        s.askConsumerNumber,
+      );
+    }
+
+    if (intent === 'certificate_status') {
+      if (digits.length === 8 || digits.length === 10) {
+        const grouped = formatDigitsInGroupsOfThree(digits);
+        return withReply(
+          {
+            ...baseState,
+            step: 'confirm_cert_id',
+            pendingFlow: 'certificate_status',
+            pendingDigits: digits,
+            attempts: 0,
+          },
+          s.confirmNumber(grouped),
+        );
+      }
+      return withReply(
+        {
+          ...baseState,
+          step: 'ask_cert_id',
+          pendingFlow: 'certificate_status',
+          pendingDigits: null,
+          attempts: 0,
+        },
+        s.askCertId,
+      );
+    }
+
+    if (baseState.step === 'anything_else') {
+      if (intent === 'no') {
+        return withReply(
+          {
+            ...baseState,
+            step: 'greeting',
+            pendingFlow: null,
+            pendingDigits: null,
+            attempts: 0,
+          },
+          s.goodbye,
+        );
+      }
+      if (intent === 'yes') {
+        return withReply(baseState, s.anythingElsePrompt);
+      }
+    }
+
+    return withReply(baseState, s.unclearIntent);
+  }
+
+  if (baseState.step === 'ask_consumer_number') {
+    const digits = extractDigits(trimmed, effectiveLang);
+    if (digits.length === 0 && detectIntent(trimmed, { expectingYesNo: true }) === 'no') {
+      return withReply(
+        {
+          ...baseState,
+          step: 'anything_else',
+          pendingFlow: null,
+          pendingDigits: null,
+          attempts: 0,
+        },
+        baseState.pendingFlow === 'bill_pay' ? s.paymentCancelled : s.anythingElsePrompt,
+      );
+    }
+
+    if (digits.length === 12) {
+      const grouped = formatDigitsInGroupsOfThree(digits);
+      return withReply(
+        {
+          ...baseState,
+          step: 'confirm_consumer_number',
+          pendingDigits: digits,
+          attempts: 0,
+        },
+        s.confirmNumber(grouped),
+      );
+    }
+
+    const nextAttempts = baseState.attempts + 1;
+    if (nextAttempts >= 3) {
+      return withReply(
+        {
+          ...baseState,
+          attempts: nextAttempts,
+        },
+        s.showKeypadConsumer,
+        { showKeypad: true, keypadLength: 12 },
+      );
+    }
+
+    return withReply(
+      {
+        ...baseState,
+        attempts: nextAttempts,
+      },
+      s.repromptConsumerNumber(digits.length),
+    );
+  }
+
+  if (baseState.step === 'confirm_consumer_number') {
+    const digits = extractDigits(trimmed, effectiveLang);
+    if (digits.length === 12 && digits !== baseState.pendingDigits) {
+      const grouped = formatDigitsInGroupsOfThree(digits);
+      return withReply(
+        {
+          ...baseState,
+          pendingDigits: digits,
+          attempts: 0,
+        },
+        s.confirmNumber(grouped),
+      );
+    }
+
+    const intent = detectIntent(trimmed, { expectingYesNo: true });
+    if (intent === 'yes') {
+      const consumer = findConsumer(baseState.pendingDigits);
+      if (!consumer) {
+        const nextAttempts = baseState.attempts + 1;
+        return withReply(
+          {
+            ...baseState,
+            step: 'ask_consumer_number',
+            pendingDigits: null,
+            attempts: nextAttempts,
+          },
+          s.consumerNotFound,
+          { showKeypad: nextAttempts >= 3, keypadLength: 12 },
+        );
+      }
+
+      const isPaid =
+        consumer.paid ||
+        baseState.paidConsumerNumbers.includes(consumer.consumerNumber);
+      const effectiveConsumer = { ...consumer, paid: isPaid };
+
+      if (baseState.pendingFlow === 'bill_pay') {
+        if (isPaid) {
+          return withReply(
+            {
+              ...baseState,
+              step: 'anything_else',
+              lastConsumerNumber: consumer.consumerNumber,
+              pendingDigits: null,
+              pendingFlow: null,
+              attempts: 0,
+            },
+            s.alreadyPaid(consumer.amount),
+            { showKeypad: false, billCard: effectiveConsumer },
+          );
+        }
+
+        return withReply(
+          {
+            ...baseState,
+            step: 'confirm_payment',
+            lastConsumerNumber: consumer.consumerNumber,
+            attempts: 0,
+          },
+          s.confirmPayment(consumer.amount, consumer.dueDate),
+          { showKeypad: false, billCard: effectiveConsumer },
+        );
+      }
+
+      const reply = isPaid
+        ? s.billStatusPaid(consumer.name, consumer.amount)
+        : s.billStatusUnpaid(consumer.name, consumer.amount, consumer.dueDate);
+
+      const historyItem = {
+        id: `bill-${consumer.consumerNumber}-${baseState.history.length + 1}`,
+        type: 'bill_status' as const,
+        summary: `${consumer.name} • ₹${consumer.amount} (${isPaid ? s.ui.paidLabel : s.ui.unpaidLabel})`,
+        timestamp: `#${baseState.history.length + 1}`,
+      };
+
+      return withReply(
+        {
+          ...baseState,
+          step: 'anything_else',
+          lastConsumerNumber: consumer.consumerNumber,
+          pendingDigits: null,
+          pendingFlow: null,
+          attempts: 0,
+          history: [historyItem, ...baseState.history],
+        },
+        reply,
+        { showKeypad: false, billCard: effectiveConsumer },
+      );
+    }
+
+    if (intent === 'no') {
+      return withReply(
+        {
+          ...baseState,
+          step: 'ask_consumer_number',
+          pendingDigits: null,
+          attempts: 0,
+        },
+        s.askConsumerNumber,
+      );
+    }
+
+    const grouped = formatDigitsInGroupsOfThree(baseState.pendingDigits ?? '');
+    return withReply(baseState, s.confirmNumber(grouped));
+  }
+
+  if (baseState.step === 'confirm_payment') {
+    const consumer = findConsumer(baseState.pendingDigits ?? baseState.lastConsumerNumber);
+    if (!consumer) {
+      return withReply(
+        {
+          ...baseState,
+          step: 'anything_else',
+          pendingFlow: null,
+          pendingDigits: null,
+          attempts: 0,
+        },
+        s.paymentCancelled,
+      );
+    }
+
+    const intent = detectIntent(trimmed, { expectingYesNo: true });
+    if (intent === 'yes') {
+      const paidList = baseState.paidConsumerNumbers.includes(consumer.consumerNumber)
+        ? baseState.paidConsumerNumbers
+        : [...baseState.paidConsumerNumbers, consumer.consumerNumber];
+
+      const receiptCard = {
+        consumerNumber: consumer.consumerNumber,
+        name: consumer.name,
+        amount: consumer.amount,
+        transactionId: `UPI${consumer.consumerNumber.slice(-4)}${baseState.history.length + 1}`,
+        date: 'Today',
+      };
+
+      const historyItem = {
+        id: `pay-${consumer.consumerNumber}-${baseState.history.length + 1}`,
+        type: 'bill_pay' as const,
+        summary: `${consumer.name} • ₹${consumer.amount} (${s.ui.paidLabel})`,
+        timestamp: `#${baseState.history.length + 1}`,
+      };
+
+      return withReply(
+        {
+          ...baseState,
+          step: 'anything_else',
+          pendingFlow: null,
+          pendingDigits: null,
+          lastConsumerNumber: consumer.consumerNumber,
+          attempts: 0,
+          paidConsumerNumbers: paidList,
+          history: [historyItem, ...baseState.history],
+        },
+        s.paymentSuccess(consumer.amount),
+        {
+          showKeypad: false,
+          billCard: { ...consumer, paid: true },
+          receiptCard,
+          showUpiModal: true,
+        },
+      );
+    }
+
+    if (intent === 'no' || baseState.attempts >= 1) {
+      return withReply(
+        {
+          ...baseState,
+          step: 'anything_else',
+          pendingFlow: null,
+          pendingDigits: null,
+          attempts: 0,
+        },
+        s.paymentCancelled,
+      );
+    }
+
+    return withReply(
+      {
+        ...baseState,
+        attempts: baseState.attempts + 1,
+      },
+      s.confirmPayment(consumer.amount, consumer.dueDate),
+    );
+  }
+
+  if (baseState.step === 'ask_cert_id') {
+    const digits = extractDigits(trimmed, effectiveLang);
+    if (digits.length === 0 && detectIntent(trimmed, { expectingYesNo: true }) === 'no') {
+      return withReply(
+        {
+          ...baseState,
+          step: 'anything_else',
+          pendingFlow: null,
+          pendingDigits: null,
+          attempts: 0,
+        },
+        s.anythingElsePrompt,
+      );
+    }
+
+    if (digits.length === 8 || digits.length === 10) {
+      const grouped = formatDigitsInGroupsOfThree(digits);
+      return withReply(
+        {
+          ...baseState,
+          step: 'confirm_cert_id',
+          pendingDigits: digits,
+          attempts: 0,
+        },
+        s.confirmNumber(grouped),
+      );
+    }
+
+    const nextAttempts = baseState.attempts + 1;
+    if (nextAttempts >= 3) {
+      return withReply(
+        {
+          ...baseState,
+          attempts: nextAttempts,
+        },
+        s.showKeypadCert,
+        { showKeypad: true, keypadLength: 10 },
+      );
+    }
+
+    return withReply(
+      {
+        ...baseState,
+        attempts: nextAttempts,
+      },
+      s.repromptCertId(digits.length),
+    );
+  }
+
+  if (baseState.step === 'confirm_cert_id') {
+    const digits = extractDigits(trimmed, effectiveLang);
+    if (
+      (digits.length === 8 || digits.length === 10) &&
+      digits !== baseState.pendingDigits
+    ) {
+      const grouped = formatDigitsInGroupsOfThree(digits);
+      return withReply(
+        {
+          ...baseState,
+          pendingDigits: digits,
+          attempts: 0,
+        },
+        s.confirmNumber(grouped),
+      );
+    }
+
+    const intent = detectIntent(trimmed, { expectingYesNo: true });
+    if (intent === 'yes') {
+      const cert = findCertificate(baseState.pendingDigits);
+      if (!cert) {
+        const nextAttempts = baseState.attempts + 1;
+        return withReply(
+          {
+            ...baseState,
+            step: 'ask_cert_id',
+            pendingDigits: null,
+            attempts: nextAttempts,
+          },
+          s.certNotFound,
+          { showKeypad: nextAttempts >= 3, keypadLength: 10 },
+        );
+      }
+
+      const historyItem = {
+        id: `cert-${cert.applicationNumber}-${baseState.history.length + 1}`,
+        type: 'certificate_status' as const,
+        summary: `${cert.certificateType} • ${cert.status}`,
+        timestamp: `#${baseState.history.length + 1}`,
+      };
+
+      return withReply(
+        {
+          ...baseState,
+          step: 'anything_else',
+          pendingDigits: null,
+          pendingFlow: null,
+          attempts: 0,
+          history: [historyItem, ...baseState.history],
+        },
+        s.certStatusResult(cert),
+        { showKeypad: false, certificateCard: cert },
+      );
+    }
+
+    if (intent === 'no') {
+      return withReply(
+        {
+          ...baseState,
+          step: 'ask_cert_id',
+          pendingDigits: null,
+          attempts: 0,
+        },
+        s.askCertId,
+      );
+    }
+
+    const grouped = formatDigitsInGroupsOfThree(baseState.pendingDigits ?? '');
+    return withReply(baseState, s.confirmNumber(grouped));
+  }
+
+  return withReply(baseState, s.unclearIntent);
+}
+
+/**
+ * Handles 8 seconds of silence:
+ * - In confirm_payment, silence cancels payment.
+ * - Otherwise repeats the last question at most once.
+ */
+export function handleSilence(state: DialogState, lang: Lang): DialogResult {
+  const s = STRINGS[lang];
+  if (state.step === 'confirm_payment') {
+    return withReply(
+      {
+        ...state,
+        step: 'anything_else',
+        pendingFlow: null,
+        pendingDigits: null,
+        attempts: 0,
+      },
+      s.paymentCancelled,
+    );
+  }
+
+  if (state.silenceCount === 0 && state.lastPrompt) {
+    return {
+      state: {
+        ...state,
+        silenceCount: 1,
+      },
+      reply: state.lastPrompt,
+      ui: EMPTY_UI,
+    };
+  }
+
+  return {
+    state: {
+      ...state,
+      silenceCount: state.silenceCount + 1,
+    },
+    reply: '',
+    ui: EMPTY_UI,
+  };
+}
+
+/**
+ * Feeds digits entered from the fallback keypad into the exact same dialog pipeline.
+ */
+export function submitKeypadDigits(
+  state: DialogState,
+  digits: string,
+  lang: Lang,
+): DialogResult {
+  const clean = digits.replace(/\D/g, '');
+  return stepDialog(state, clean, lang);
+}
