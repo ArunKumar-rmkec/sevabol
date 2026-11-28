@@ -224,6 +224,59 @@ describe('dialog state machine — bill pay & certificate status & rules', () =>
     expect(r3.state.step).toBe('anything_else');
     expect(r3.ui.certificateCard?.applicationNumber).toBe('20260101');
     expect(r3.reply).toContain('Income Certificate');
+    expect(r3.state.history).toHaveLength(1);
+  });
+
+  it('completes Hindi certificate check end-to-end with Hindi number words and readback', () => {
+    let state = createInitialState('hi');
+
+    const r1 = stepDialog(state, 'आय प्रमाणपत्र का स्टेटस बताइए', 'hi');
+    state = r1.state;
+    expect(state.step).toBe('ask_cert_id');
+
+    const r2 = stepDialog(
+      state,
+      'नौ चार चार तीन दो एक शून्य नौ आठ सात',
+      'hi',
+    );
+    state = r2.state;
+    expect(state.step).toBe('confirm_cert_id');
+    expect(r2.reply).toContain('944 321 098 7');
+
+    // User rejects readback -> re-ask only that number
+    const rNo = stepDialog(state, 'नहीं गलत है', 'hi');
+    state = rNo.state;
+    expect(state.step).toBe('ask_cert_id');
+
+    // Now provide application number in Hindi words
+    const rApp = stepDialog(
+      state,
+      'दो शून्य दो छह शून्य एक शून्य एक',
+      'hi',
+    );
+    state = rApp.state;
+    expect(state.step).toBe('confirm_cert_id');
+    expect(rApp.reply).toContain('202 601 01');
+
+    const rYes = stepDialog(state, 'हाँ सही है', 'hi');
+    expect(rYes.state.step).toBe('anything_else');
+    expect(rYes.ui.certificateCard?.applicationNumber).toBe('20260101');
+    expect(rYes.reply).toContain('आय प्रमाणपत्र');
+    expect(rYes.state.history[0]?.type).toBe('certificate_status');
+  });
+
+  it('completes Tamil certificate check by application number', () => {
+    let state = createInitialState('ta');
+    state = stepDialog(state, 'வருமான சான்றிதழ் நிலை என்ன', 'ta').state;
+    expect(state.step).toBe('ask_cert_id');
+
+    const rNum = stepDialog(state, '20260303', 'ta');
+    expect(rNum.state.step).toBe('confirm_cert_id');
+
+    const rOk = stepDialog(rNum.state, 'ஆமாம்', 'ta');
+    expect(rOk.state.step).toBe('anything_else');
+    expect(rOk.ui.certificateCard?.certificateType).toBe('Nativity Certificate');
+    expect(rOk.reply).toContain('இருப்பிடச் சான்றிதழ்');
   });
 
   it('offers the 3 options on unclear intent', () => {

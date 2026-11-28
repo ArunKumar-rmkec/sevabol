@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { BillCard } from './components/BillCard';
+import { CertificateCard } from './components/CertificateCard';
 import { Keypad } from './components/Keypad';
 import { LanguagePicker } from './components/LanguagePicker';
 import { ReceiptCard } from './components/ReceiptCard';
@@ -11,7 +12,7 @@ import {
   submitKeypadDigits,
 } from './core/dialog';
 import { STRINGS } from './core/strings';
-import type { DialogState, DialogUI, Lang, ReceiptInfo } from './core/types';
+import type { DialogState, DialogUI, HistoryItem, Lang, ReceiptInfo } from './core/types';
 import { isSpeechRecognitionSupported, startListening } from './speech/stt';
 import {
   isVoiceAvailableForLang,
@@ -21,6 +22,29 @@ import {
 } from './speech/tts';
 
 const SILENCE_TIMEOUT_MS = 8000;
+const HISTORY_STORAGE_KEY = 'sevabol_history_v1';
+const PAID_STORAGE_KEY = 'sevabol_paid_v1';
+
+function loadStoredArray<T>(key: string): T[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as T[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveStoredArray<T>(key: string, value: T[]): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Ignore storage quota or privacy-mode errors
+  }
+}
 
 export function App() {
   const isDemoMode = useMemo(() => {
@@ -29,9 +53,11 @@ export function App() {
   }, []);
 
   const [selectedLang, setSelectedLang] = useState<Lang | null>(null);
-  const [dialogState, setDialogState] = useState<DialogState>(() =>
-    createInitialState('en'),
-  );
+  const [dialogState, setDialogState] = useState<DialogState>(() => ({
+    ...createInitialState('en'),
+    history: loadStoredArray<HistoryItem>(HISTORY_STORAGE_KEY),
+    paidConsumerNumbers: loadStoredArray<string>(PAID_STORAGE_KEY),
+  }));
   const [dialogUI, setDialogUI] = useState<DialogUI>({ showKeypad: false });
   const [reply, setReply] = useState('');
   const [userSaid, setUserSaid] = useState('');
@@ -54,6 +80,14 @@ export function App() {
 
   const activeLang: Lang = selectedLang ?? dialogState.lang;
   const sttSupported = useMemo(() => isSpeechRecognitionSupported(), []);
+
+  useEffect(() => {
+    saveStoredArray(HISTORY_STORAGE_KEY, dialogState.history);
+  }, [dialogState.history]);
+
+  useEffect(() => {
+    saveStoredArray(PAID_STORAGE_KEY, dialogState.paidConsumerNumbers);
+  }, [dialogState.paidConsumerNumbers]);
 
   useEffect(() => {
     const checkVoice = () => {
@@ -139,7 +173,12 @@ export function App() {
   );
 
   const handleSelectLanguage = (lang: Lang) => {
-    const initial = createInitialState(lang);
+    const current = stateRef.current;
+    const initial: DialogState = {
+      ...createInitialState(lang),
+      history: current.history,
+      paidConsumerNumbers: current.paidConsumerNumbers,
+    };
     const greeting = STRINGS[lang].greeting;
     setSelectedLang(lang);
     setDialogState(initial);
@@ -156,16 +195,17 @@ export function App() {
   const handleSwitchLanguage = (lang: Lang) => {
     stopSpeaking();
     const current = stateRef.current;
-    const isFresh =
-      current.step === 'greeting' &&
-      current.history.length === 0 &&
-      !userSaid;
+    const isFresh = current.step === 'greeting' && !userSaid;
     if (isFresh) {
       handleSelectLanguage(lang);
       return;
     }
     setSelectedLang(lang);
     setDialogState((prev) => ({ ...prev, lang }));
+  };
+
+  const handleClearHistory = () => {
+    setDialogState((prev) => ({ ...prev, history: [] }));
   };
 
   const handleMicToggle = () => {
@@ -324,6 +364,10 @@ export function App() {
 
       {activeReceipt && <ReceiptCard receipt={activeReceipt} lang={activeLang} />}
 
+      {dialogUI.certificateCard && (
+        <CertificateCard cert={dialogUI.certificateCard} lang={activeLang} />
+      )}
+
       {dialogUI.showKeypad && (
         <Keypad
           lang={activeLang}
@@ -374,8 +418,21 @@ export function App() {
       </section>
 
       {dialogState.history.length > 0 && (
-        <section className="card history-card" aria-label={s.ui.historyTitle}>
-          <span className="card-kicker">{s.ui.historyTitle}</span>
+        <section
+          className="card history-card"
+          data-testid="history"
+          aria-label={s.ui.historyTitle}
+        >
+          <div className="history-header">
+            <span className="card-kicker">{s.ui.historyTitle}</span>
+            <button
+              type="button"
+              className="history-clear-btn"
+              onClick={handleClearHistory}
+            >
+              {s.ui.clearHistory}
+            </button>
+          </div>
           <ul className="history-list">
             {dialogState.history.map((item) => (
               <li key={item.id} className="history-item">

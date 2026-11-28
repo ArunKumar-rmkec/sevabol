@@ -665,3 +665,47 @@ body {
   align-items: center;
   gap: 8px;
 }
+
+/* Certificate Card & History Controls */
+.cert-card {
+  border-color: rgba(167, 139, 250, 0.55);
+  background: linear-gradient(180deg, #1b1b3a 0%, var(--surface) 100%);
+}
+
+.cert-applicant {
+  font-size: 0.92rem;
+  color: var(--muted);
+  margin: 2px 0 12px;
+}
+
+.cert-detail {
+  margin: 10px 0 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  font-size: 0.9rem;
+  color: #e2e8f0;
+  line-height: 1.4;
+}
+
+.status-pending {
+  background: rgba(251, 191, 36, 0.2);
+  color: var(--warn);
+}
+
+.history-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.history-clear-btn {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+}
