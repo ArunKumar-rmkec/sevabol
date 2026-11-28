@@ -182,3 +182,146 @@ export function speakForReply(
 
   return cancel;
 }
+
+const PICKER_COMBINED_PROMPT = 'தமிழ், ஹிந்தி, அல்லது English - சொல்லுங்கள்';
+const PICKER_SEGMENTS: Array<{ text: string; lang: Lang }> = [
+  { text: 'தமிழ்', lang: 'ta' },
+  { text: 'हिन्दी', lang: 'hi' },
+  { text: 'or English. Please say your language.', lang: 'en' },
+];
+
+/**
+ * Speaks the multilingual language-choice prompt (Tamil, Hindi, English),
+ * falling back to reading delay if TTS voices are unavailable or `onend` never fires.
+ */
+export function speakMultilingualPrompt(callbacks?: {
+  onStart?: () => void;
+  onDone?: () => void;
+}): () => void {
+  let settled = false;
+  let timerId: number | null = null;
+
+  const clearTimer = () => {
+    if (timerId !== null) {
+      window.clearTimeout(timerId);
+      timerId = null;
+    }
+  };
+
+  const finish = () => {
+    if (settled) return;
+    settled = true;
+    clearTimer();
+    callbacks?.onDone?.();
+  };
+
+  const cancel = () => {
+    if (settled) return;
+    settled = true;
+    clearTimer();
+    stopSpeaking();
+  };
+
+  const readingDelay = computeReadingDelayMs(PICKER_COMBINED_PROMPT);
+
+  if (!isSpeechSynthesisSupported()) {
+    timerId = window.setTimeout(finish, readingDelay);
+    return cancel;
+  }
+
+  const voices = getVoices();
+  const hasIndicVoice =
+    voices.length > 0 &&
+    (findVoiceForLang('ta') !== null || findVoiceForLang('hi') !== null);
+
+  // If voices haven't loaded yet, or only English/no voices exist, speak one clean utterance with fallback timer
+  if (voices.length === 0 || !hasIndicVoice) {
+    const enVoice = findVoiceForLang('en');
+    if (voices.length > 0 && !enVoice) {
+      timerId = window.setTimeout(finish, readingDelay);
+      return cancel;
+    }
+
+    const promptText =
+      voices.length > 0 && enVoice
+        ? 'Tamil, Hindi, or English. Say your language.'
+        : PICKER_COMBINED_PROMPT;
+    const delay = computeReadingDelayMs(promptText);
+
+    try {
+      window.speechSynthesis.cancel();
+      const utterance = new SpeechSynthesisUtterance(promptText);
+      utterance.lang = 'en-IN';
+      if (enVoice) utterance.voice = enVoice;
+      utterance.rate = 0.95;
+      utterance.onstart = () => {
+        if (!settled) callbacks?.onStart?.();
+      };
+      utterance.onend = finish;
+      utterance.onerror = finish;
+
+      callbacks?.onStart?.();
+      timerId = window.setTimeout(() => {
+        stopSpeaking();
+        finish();
+      }, delay);
+      window.speechSynthesis.speak(utterance);
+    } catch {
+      clearTimer();
+      timerId = window.setTimeout(finish, delay);
+    }
+
+    return cancel;
+  }
+
+  // Multiple language voices available: speak Tamil, Hindi, English sequentially
+  const speakSegment = (index: number) => {
+    if (settled) return;
+    if (index >= PICKER_SEGMENTS.length) {
+      finish();
+      return;
+    }
+
+    const seg = PICKER_SEGMENTS[index];
+    const voice = findVoiceForLang(seg.lang);
+    if (!voice) {
+      speakSegment(index + 1);
+      return;
+    }
+
+    try {
+      const utterance = new SpeechSynthesisUtterance(seg.text);
+      utterance.lang = STRINGS[seg.lang].bcp47;
+      utterance.voice = voice;
+      utterance.rate = 0.95;
+
+      const advance = () => {
+        clearTimer();
+        speakSegment(index + 1);
+      };
+
+      utterance.onend = advance;
+      utterance.onerror = advance;
+      timerId = window.setTimeout(() => {
+        stopSpeaking();
+        advance();
+      }, computeReadingDelayMs(seg.text));
+
+      if (index === 0) {
+        callbacks?.onStart?.();
+      }
+      window.speechSynthesis.speak(utterance);
+    } catch {
+      speakSegment(index + 1);
+    }
+  };
+
+  try {
+    window.speechSynthesis.cancel();
+  } catch {
+    // Ignore cancel error
+  }
+  speakSegment(0);
+
+  return cancel;
+}

@@ -80,6 +80,64 @@ body {
   font-weight: 600;
 }
 
+.picker-voice-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--muted);
+}
+
+.picker-voice-listening {
+  border-color: rgba(249, 115, 22, 0.7);
+  background: rgba(249, 115, 22, 0.16);
+  color: #fdba74;
+}
+
+.picker-voice-speaking {
+  border-color: rgba(56, 189, 248, 0.65);
+  background: rgba(56, 189, 248, 0.14);
+  color: #7dd3fc;
+}
+
+.picker-voice-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: currentColor;
+}
+
+.picker-heard {
+  margin: 0 0 10px;
+  font-size: 0.9rem;
+  color: #e2e8f0;
+}
+
+.picker-demo-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.picker-demo-hint {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--warn);
+}
+
+.lang-picker-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 8px;
+}
+
 .lang-grid {
   display: flex;
   flex-direction: column;

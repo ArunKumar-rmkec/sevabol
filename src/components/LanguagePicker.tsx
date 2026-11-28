@@ -1,8 +1,17 @@
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { detectLanguageChoice } from '../core/langDetect';
 import type { Lang } from '../core/types';
+import { playListenBeep } from '../speech/audio';
+import { isSpeechRecognitionSupported, startListening } from '../speech/stt';
+import { speakMultilingualPrompt } from '../speech/tts';
 
 interface LanguagePickerProps {
+  isDemoMode: boolean;
+  handsFree: boolean;
   onSelect: (lang: Lang) => void;
 }
+
+const PICKER_SILENCE_MS = 8000;
 
 const LANGUAGES: Array<{
   code: Lang;
@@ -34,7 +43,203 @@ const LANGUAGES: Array<{
   },
 ];
 
-export function LanguagePicker({ onSelect }: LanguagePickerProps) {
+export function LanguagePicker({ isDemoMode, handsFree, onSelect }: LanguagePickerProps) {
+  const [voicePhase, setVoicePhase] = useState<'idle' | 'speaking' | 'listening'>('idle');
+  const [heardText, setHeardText] = useState('');
+  const [demoText, setDemoText] = useState('');
+  const [demoHint, setDemoHint] = useState('');
+  const [sttUnsupported, setSttUnsupported] = useState(false);
+
+  const attemptRef = useRef(0);
+  const disposedRef = useRef(false);
+  const cancelSpeechRef = useRef<(() => void) | null>(null);
+  const cancelBeepRef = useRef<(() => void) | null>(null);
+  const stopListenRef = useRef<(() => void) | null>(null);
+  const silenceTimerRef = useRef<number | null>(null);
+  const onSelectRef = useRef(onSelect);
+  onSelectRef.current = onSelect;
+
+  const cleanupVoice = useCallback(() => {
+    if (silenceTimerRef.current !== null) {
+      window.clearTimeout(silenceTimerRef.current);
+      silenceTimerRef.current = null;
+    }
+    cancelBeepRef.current?.();
+    cancelBeepRef.current = null;
+    cancelSpeechRef.current?.();
+    cancelSpeechRef.current = null;
+    stopListenRef.current?.();
+    stopListenRef.current = null;
+  }, []);
+
+  const chooseLanguage = useCallback(
+    (lang: Lang) => {
+      disposedRef.current = true;
+      cleanupVoice();
+      setVoicePhase('idle');
+      onSelectRef.current(lang);
+    },
+    [cleanupVoice],
+  );
+
+  useEffect(() => {
+    disposedRef.current = false;
+    attemptRef.current = 0;
+
+    if (!handsFree) {
+      return () => {
+        disposedRef.current = true;
+        cleanupVoice();
+      };
+    }
+
+    const sttOk = isSpeechRecognitionSupported();
+    if (!sttOk && !isDemoMode) {
+      setSttUnsupported(true);
+    }
+
+    const startPromptRound = () => {
+      if (disposedRef.current) return;
+
+      cancelSpeechRef.current = speakMultilingualPrompt({
+        onStart: () => {
+          if (!disposedRef.current) {
+            setVoicePhase('speaking');
+          }
+        },
+        onDone: () => {
+          cancelSpeechRef.current = null;
+          if (disposedRef.current) return;
+
+          if (!isSpeechRecognitionSupported()) {
+            setVoicePhase('idle');
+            if (!isDemoMode) {
+              setSttUnsupported(true);
+            }
+            return;
+          }
+
+          let beepCancelled = false;
+          const beep = playListenBeep(150);
+          cancelBeepRef.current = () => {
+            beepCancelled = true;
+            beep.cancel();
+          };
+
+          void beep.promise.then(() => {
+            if (beepCancelled || disposedRef.current) return;
+            cancelBeepRef.current = null;
+
+            if (!isSpeechRecognitionSupported()) {
+              setVoicePhase('idle');
+              return;
+            }
+
+            setVoicePhase('listening');
+            let roundSettled = false;
+
+            const retryOrLeave = () => {
+              if (roundSettled || disposedRef.current) return;
+              roundSettled = true;
+              if (silenceTimerRef.current !== null) {
+                window.clearTimeout(silenceTimerRef.current);
+                silenceTimerRef.current = null;
+              }
+              stopListenRef.current?.();
+              stopListenRef.current = null;
+              setVoicePhase('idle');
+
+              if (attemptRef.current === 0) {
+                attemptRef.current = 1;
+                startPromptRound();
+              }
+            };
+
+            silenceTimerRef.current = window.setTimeout(retryOrLeave, PICKER_SILENCE_MS);
+
+            stopListenRef.current = startListening({
+              lang: 'en',
+              bcp47: 'en-IN',
+              onInterim: (interim) => {
+                if (!disposedRef.current) setHeardText(interim);
+              },
+              onResult: (transcript) => {
+                if (roundSettled || disposedRef.current) return;
+                roundSettled = true;
+                if (silenceTimerRef.current !== null) {
+                  window.clearTimeout(silenceTimerRef.current);
+                  silenceTimerRef.current = null;
+                }
+                stopListenRef.current = null;
+                setHeardText(transcript);
+
+                const matched = detectLanguageChoice(transcript);
+                if (matched) {
+                  chooseLanguage(matched);
+                  return;
+                }
+
+                setVoicePhase('idle');
+                if (attemptRef.current === 0) {
+                  attemptRef.current = 1;
+                  startPromptRound();
+                }
+              },
+              onError: (code) => {
+                if (roundSettled || disposedRef.current) return;
+                roundSettled = true;
+                if (silenceTimerRef.current !== null) {
+                  window.clearTimeout(silenceTimerRef.current);
+                  silenceTimerRef.current = null;
+                }
+                stopListenRef.current = null;
+                setVoicePhase('idle');
+
+                if (code === 'not-supported') {
+                  setSttUnsupported(true);
+                  return;
+                }
+                if (code === 'no-speech' || code === 'aborted') {
+                  if (attemptRef.current === 0) {
+                    attemptRef.current = 1;
+                    startPromptRound();
+                  }
+                }
+              },
+              onEnd: () => {
+                if (!disposedRef.current && !roundSettled) {
+                  setVoicePhase('idle');
+                }
+                stopListenRef.current = null;
+              },
+            });
+          });
+        },
+      });
+    };
+
+    startPromptRound();
+
+    return () => {
+      disposedRef.current = true;
+      cleanupVoice();
+    };
+  }, [chooseLanguage, cleanupVoice, handsFree, isDemoMode]);
+
+  const handleDemoSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    const cleaned = demoText.trim();
+    if (!cleaned) return;
+    const matched = detectLanguageChoice(cleaned);
+    if (matched) {
+      setDemoText('');
+      setDemoHint('');
+      chooseLanguage(matched);
+      return;
+    }
+    setDemoHint('தமிழ் / हिन्दी / English');
+  };
+
   return (
     <main className="app-shell picker-shell">
       <header className="brand-header">
@@ -54,6 +259,29 @@ export function LanguagePicker({ onSelect }: LanguagePickerProps) {
       <section className="picker-prompt" aria-label="Choose your language">
         <p className="picker-heading">மொழியைத் தேர்ந்தெடுக்கவும் • भाषा चुनें • Choose Language</p>
 
+        {voicePhase !== 'idle' && (
+          <div
+            className={`picker-voice-pill ${
+              voicePhase === 'listening' ? 'picker-voice-listening' : 'picker-voice-speaking'
+            }`}
+            data-testid="picker-voice-status"
+            aria-live="polite"
+          >
+            <span className="picker-voice-dot" aria-hidden="true" />
+            <span>
+              {voicePhase === 'listening'
+                ? 'Listening… தமிழ் / हिन्दी / English'
+                : 'தமிழ் • हिन्दी • English…'}
+            </span>
+          </div>
+        )}
+
+        {heardText && (
+          <p className="picker-heard" data-testid="picker-heard">
+            {heardText}
+          </p>
+        )}
+
         <div className="lang-grid">
           {LANGUAGES.map((item) => (
             <button
@@ -61,7 +289,7 @@ export function LanguagePicker({ onSelect }: LanguagePickerProps) {
               type="button"
               data-testid={`lang-${item.code}`}
               className="lang-card"
-              onClick={() => onSelect(item.code)}
+              onClick={() => chooseLanguage(item.code)}
             >
               <span className="lang-icon" aria-hidden="true">
                 {item.badge}
@@ -77,6 +305,26 @@ export function LanguagePicker({ onSelect }: LanguagePickerProps) {
           ))}
         </div>
       </section>
+
+      {(isDemoMode || sttUnsupported) && (
+        <div className="picker-demo-wrap">
+          <form className="demo-bar" onSubmit={handleDemoSubmit}>
+            <input
+              type="text"
+              className="demo-input"
+              data-testid="demo-input"
+              value={demoText}
+              onChange={(e) => setDemoText(e.target.value)}
+              placeholder="தமிழ், हिन्दी, or English…"
+              aria-label="Type your language choice"
+            />
+            <button type="submit" className="demo-send" data-testid="demo-send">
+              Go
+            </button>
+          </form>
+          {demoHint && <p className="picker-demo-hint">{demoHint}</p>}
+        </div>
+      )}
     </main>
   );
 }

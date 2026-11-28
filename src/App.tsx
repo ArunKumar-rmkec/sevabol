@@ -26,6 +26,27 @@ const SILENCE_TIMEOUT_MS = 8000;
 const HISTORY_STORAGE_KEY = 'sevabol_history_v1';
 const PAID_STORAGE_KEY = 'sevabol_paid_v1';
 const HANDS_FREE_STORAGE_KEY = 'sevabol_hands_free_v1';
+const LANG_STORAGE_KEY = 'sevabol_lang_v1';
+
+function loadSavedLang(): Lang | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(LANG_STORAGE_KEY);
+    if (raw === 'ta' || raw === 'hi' || raw === 'en') return raw;
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function saveLang(lang: Lang): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(LANG_STORAGE_KEY, lang);
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 function loadStoredArray<T>(key: string): T[] {
   if (typeof window === 'undefined') return [];
@@ -65,15 +86,18 @@ export function App() {
     return new URLSearchParams(window.location.search).get('demo') === '1';
   }, []);
 
-  const [selectedLang, setSelectedLang] = useState<Lang | null>(null);
+  const initialSavedLang = useMemo(() => loadSavedLang(), []);
+  const [selectedLang, setSelectedLang] = useState<Lang | null>(initialSavedLang);
   const [handsFree, setHandsFree] = useState<boolean>(() => loadHandsFree());
   const [dialogState, setDialogState] = useState<DialogState>(() => ({
-    ...createInitialState('en'),
+    ...createInitialState(initialSavedLang ?? 'en'),
     history: loadStoredArray<HistoryItem>(HISTORY_STORAGE_KEY),
     paidConsumerNumbers: loadStoredArray<string>(PAID_STORAGE_KEY),
   }));
   const [dialogUI, setDialogUI] = useState<DialogUI>({ showKeypad: false });
-  const [reply, setReply] = useState('');
+  const [reply, setReply] = useState(() =>
+    initialSavedLang ? STRINGS[initialSavedLang].greeting : '',
+  );
   const [userSaid, setUserSaid] = useState('');
   const [isListening, setIsListening] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
@@ -327,6 +351,7 @@ export function App() {
       setDialogState(result.state);
       setDialogUI(result.ui);
       setSelectedLang(result.state.lang);
+      saveLang(result.state.lang);
 
       if (result.ui.showUpiModal && result.ui.receiptCard) {
         stopAllSpeechAndPending();
@@ -384,6 +409,7 @@ export function App() {
     stopActiveListening();
     stopAllSpeechAndPending();
     consecutiveSilenceRef.current = 0;
+    saveLang(lang);
     const current = stateRef.current;
     const initial: DialogState = {
       ...createInitialState(lang),
@@ -406,6 +432,7 @@ export function App() {
   const handleSwitchLanguage = (lang: Lang) => {
     stopActiveListening();
     stopAllSpeechAndPending();
+    saveLang(lang);
     const current = stateRef.current;
     const isFresh = current.step === 'greeting' && !userSaid;
     if (isFresh) {
@@ -414,6 +441,14 @@ export function App() {
     }
     setSelectedLang(lang);
     setDialogState((prev) => ({ ...prev, lang }));
+  };
+
+  const handleOpenLanguagePicker = () => {
+    stopActiveListening();
+    stopAllSpeechAndPending();
+    consecutiveSilenceRef.current = 0;
+    setMicError(null);
+    setSelectedLang(null);
   };
 
   const handleClearHistory = () => {
@@ -463,8 +498,21 @@ export function App() {
     applyResult(result);
   };
 
+  useEffect(() => {
+    if (initialSavedLang) {
+      speakReplyRef.current(STRINGS[initialSavedLang].greeting, initialSavedLang, true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   if (selectedLang === null) {
-    return <LanguagePicker onSelect={handleSelectLanguage} />;
+    return (
+      <LanguagePicker
+        isDemoMode={isDemoMode}
+        handsFree={handsFree}
+        onSelect={handleSelectLanguage}
+      />
+    );
   }
 
   const s = STRINGS[activeLang];
@@ -527,6 +575,20 @@ export function App() {
                 {code === 'ta' ? 'தமிழ்' : code === 'hi' ? 'हिन्दी' : 'EN'}
               </button>
             ))}
+            <button
+              type="button"
+              data-testid="change-language"
+              className="lang-pill lang-picker-btn"
+              onClick={handleOpenLanguagePicker}
+              aria-label={s.ui.pickerButton}
+              title={s.ui.pickerButton}
+            >
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
+                <circle cx="12" cy="12" r="10" />
+                <line x1="2" y1="12" x2="22" y2="12" />
+                <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
+              </svg>
+            </button>
           </div>
         </div>
       </header>

@@ -59,6 +59,7 @@ export interface LanguageStrings {
     handsFreeOn: string;
     handsFreeOff: string;
     speaking: string;
+    pickerButton: string;
   };
 }
 
@@ -236,6 +237,7 @@ export const STRINGS: Record<Lang, LanguageStrings> = {
       handsFreeOn: 'Hands-free on',
       handsFreeOff: 'Hands-free off',
       speaking: 'Speaking…',
+      pickerButton: 'Change language',
     },
   },
   ta: {
@@ -314,6 +316,7 @@ export const STRINGS: Record<Lang, LanguageStrings> = {
       handsFreeOn: 'தானியங்கி: இயக்கம்',
       handsFreeOff: 'தானியங்கி: நிறுத்தம்',
       speaking: 'பேசுகிறேன்…',
+      pickerButton: 'மொழி மாற்று',
     },
   },
   hi: {
@@ -392,6 +395,7 @@ export const STRINGS: Record<Lang, LanguageStrings> = {
       handsFreeOn: 'हैंड्स-फ़्री चालू',
       handsFreeOff: 'हैंड्स-फ़्री बंद',
       speaking: 'बोल रहा हूँ…',
+      pickerButton: 'भाषा बदलें',
     },
   },
 };
