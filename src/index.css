@@ -711,3 +711,11 @@ body {
   font-weight: 700;
   cursor: pointer;
 }
+
+/* Form controls do not inherit font by default; keep Tamil/Hindi glyphs on buttons and inputs */
+button,
+input,
+textarea,
+select {
+  font-family: inherit;
+}
