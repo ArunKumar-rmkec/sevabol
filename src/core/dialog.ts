@@ -577,7 +577,7 @@ export function stepDialog(
         nameHi: consumer.nameHi,
         amount: consumer.amount,
         paid: isPaid,
-        timestamp: `#${baseState.history.length + 1}`,
+        timestamp: new Date().toISOString(),
       };
 
       if (isPaid) {
@@ -666,7 +666,7 @@ export function stepDialog(
         nameHi: consumer.nameHi,
         amount: consumer.amount,
         paid: true,
-        timestamp: `#${baseState.history.length + 1}`,
+        timestamp: new Date().toISOString(),
       };
 
       return withReply(
@@ -852,7 +852,7 @@ export function stepDialog(
         type: 'certificate_status' as const,
         certificateType: cert.certificateType,
         certStatus: cert.status,
-        timestamp: `#${baseState.history.length + 1}`,
+        timestamp: new Date().toISOString(),
       };
 
       return withReply(
@@ -951,7 +951,7 @@ export function stepDialog(
         area: complaintCard.area,
         areaTa: complaintCard.areaTa,
         areaHi: complaintCard.areaHi,
-        timestamp: `#${baseState.history.length + 1}`,
+        timestamp: new Date().toISOString(),
       };
 
       return withReply(

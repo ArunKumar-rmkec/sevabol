@@ -231,9 +231,31 @@ const DURATION_MAP: Record<string, { ta: string; hi: string }> = {
   '90 minutes': { ta: '90 நிமிடம்', hi: '90 मिनट' },
 };
 
+const DURATION_SUFFIX_MAP: Record<string, { ta: string; hi: string }> = {
+  '2 hours': { ta: '2 மணி நேரத்தில்', hi: '2 घंटे में' },
+  '3 hours': { ta: '3 மணி நேரத்தில்', hi: '3 घंटे में' },
+  '90 minutes': { ta: '90 நிமிடத்தில்', hi: '90 मिनट में' },
+};
+
 export function localizeDuration(duration: string, lang: Lang): string {
   if (lang === 'en') return duration;
   return DURATION_MAP[duration]?.[lang] ?? duration;
+}
+
+export function localizeDurationWithSuffix(duration: string, lang: Lang): string {
+  if (lang === 'en') return duration;
+  return DURATION_SUFFIX_MAP[duration]?.[lang] ?? localizeDuration(duration, lang);
+}
+
+export function formatHistoryTimestamp(timestamp: string, lang: Lang): string {
+  const parsed = new Date(timestamp);
+  if (Number.isNaN(parsed.getTime())) {
+    return timestamp;
+  }
+  return parsed.toLocaleTimeString(STRINGS[lang].bcp47, {
+    hour: 'numeric',
+    minute: '2-digit',
+  });
 }
 
 export function formatHistoryItem(item: HistoryItem, lang: Lang): string {
@@ -445,7 +467,7 @@ export const STRINGS: Record<Lang, LanguageStrings> = {
     showAreaPicker: 'கீழே உள்ள பகுதியைத் தட்டவும் அல்லது தட்டச்சு செய்யவும்.',
     confirmComplaintArea: (area) => `உங்கள் பகுதி ${area}. இது சரியா?`,
     complaintRegistered: (groupedDigits, eta) =>
-      `புகார் TN-PC ${groupedDigits} பதிவு. ${localizeDuration(eta, 'ta')}-ல் சரிசெய்யப்படும். SMS அனுப்பப்பட்டது. வேறு உதவி?`,
+      `புகார் TN-PC ${groupedDigits} பதிவு. ${localizeDurationWithSuffix(eta, 'ta')} சரிசெய்யப்படும். SMS அனுப்பப்பட்டது. வேறு உதவி?`,
     unclearIntent:
       'பில் பார்க்கலாம், கட்டலாம், சான்றிதழ் அறியலாம், அல்லது மின்தடை புகார் அளிக்கலாம்.',
     anythingElsePrompt:
@@ -507,7 +529,7 @@ export const STRINGS: Record<Lang, LanguageStrings> = {
       receiptTitle: 'பணம் செலுத்திய ரசீது',
       txnIdLabel: 'பரிவர்த்தனை எண்',
       smsReceiptSent: 'SMS ரசீது அனுப்பப்பட்டது',
-      certCardTitle: 'சான்றிதழ் நிலை (e-Sevai)',
+      certCardTitle: 'சான்றிதழ் நிலை (இ-சேவை)',
       appNumberLabel: 'விண்ணப்ப எண்',
       mobileLabel: 'மொபைல்',
       complaintCardTitle: 'மின்தடை புகார் (TANGEDCO)',
@@ -517,7 +539,7 @@ export const STRINGS: Record<Lang, LanguageStrings> = {
       registeredLabel: 'பதிவு செய்யப்பட்டது',
       smsComplaintSent: 'SMS அனுப்பப்பட்டது',
       clearHistory: 'அழி',
-      howItWorksTitle: 'சேவாபோல் இயங்கும் விதம் (On-Device)',
+      howItWorksTitle: 'சேவாபோல் இயங்கும் விதம்',
       stepSpeechLabel: 'குரல் / எழுத்து',
       stepEngineLabel: 'சொல் & எண் பகுப்பாய்வு',
       stepReplyLabel: 'குரல் பதில்',
@@ -529,7 +551,7 @@ export const STRINGS: Record<Lang, LanguageStrings> = {
       handsFreeOff: 'தானியங்கி: நிறுத்தம்',
       speaking: 'பேசுகிறேன்…',
       pickerButton: 'மொழி மாற்று',
-      micErrorRetry: 'மீண்டும் முயல்க',
+      micErrorRetry: 'மைக் மீண்டும் முயல்க',
       chromeLabel: 'Chrome',
       resetDemo: 'டெமோ மீட்டமை',
       areaPickerTitle: 'பகுதியைத் தேர்ந்தெடுக்கவும்',
@@ -582,7 +604,7 @@ export const STRINGS: Record<Lang, LanguageStrings> = {
     showAreaPicker: 'कृपया नीचे अपना इलाका चुनें या लिखें।',
     confirmComplaintArea: (area) => `आपका इलाका ${area} है। क्या यह सही है?`,
     complaintRegistered: (groupedDigits, eta) =>
-      `शिकायत TN-PC ${groupedDigits} दर्ज हुई। ${localizeDuration(eta, 'hi')} में ठीक होगी। SMS भेजा। और कुछ?`,
+      `शिकायत TN-PC ${groupedDigits} दर्ज हुई। ${localizeDurationWithSuffix(eta, 'hi')} ठीक होगी। SMS भेजा। और कुछ?`,
     unclearIntent:
       'आप बिल देखें, भरें, प्रमाणपत्र जांचें, या बिजली कटौती शिकायत करें।',
     anythingElsePrompt:
@@ -591,7 +613,7 @@ export const STRINGS: Record<Lang, LanguageStrings> = {
     micErrors: {
       denied: {
         title: 'माइक बंद है',
-        message: 'एड्रेस बार में lock (लॉक) आइकन दबाकर माइक चालू करें, या नीचे लिखें।',
+        message: 'एड्रेस बार में लॉक (ताला) आइकन दबाकर माइक चालू करें, या नीचे लिखें।',
         speech: 'माइक की अनुमति नहीं है। लॉक आइकन दबाकर माइक चालू करें।',
       },
       'no-speech': {
@@ -644,7 +666,7 @@ export const STRINGS: Record<Lang, LanguageStrings> = {
       receiptTitle: 'भुगतान रसीद',
       txnIdLabel: 'लेनदेन आईडी',
       smsReceiptSent: 'SMS रसीद भेजी गई',
-      certCardTitle: 'प्रमाणपत्र स्थिति (e-Sevai)',
+      certCardTitle: 'प्रमाणपत्र स्थिति (ई-सेवा)',
       appNumberLabel: 'आवेदन संख्या',
       mobileLabel: 'मोबाइल',
       complaintCardTitle: 'बिजली कटौती शिकायत (TANGEDCO)',
@@ -654,7 +676,7 @@ export const STRINGS: Record<Lang, LanguageStrings> = {
       registeredLabel: 'दर्ज',
       smsComplaintSent: 'SMS भेजा गया',
       clearHistory: 'साफ़ करें',
-      howItWorksTitle: 'सेवाबोल कैसे काम करता है (On-Device)',
+      howItWorksTitle: 'सेवाबोल कैसे काम करता है',
       stepSpeechLabel: 'आवाज़ / टेक्स्ट',
       stepEngineLabel: 'इरादा और अंक इंजन',
       stepReplyLabel: 'आवाज़ में जवाब',
@@ -666,7 +688,7 @@ export const STRINGS: Record<Lang, LanguageStrings> = {
       handsFreeOff: 'हैंड्स-फ़्री बंद',
       speaking: 'बोल रहा हूँ…',
       pickerButton: 'भाषा बदलें',
-      micErrorRetry: 'फिर कोशिश करें',
+      micErrorRetry: 'माइक फिर से आज़माएँ',
       chromeLabel: 'Chrome',
       resetDemo: 'डेमो रीसेट',
       areaPickerTitle: 'अपना इलाका चुनें',

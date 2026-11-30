@@ -18,7 +18,12 @@ import {
 } from './core/dialog';
 import { detectIntent, detectSpokenLang } from './core/intent';
 import { extractDigits } from './core/numbers';
-import { formatHistoryItem, mapRecognitionError, STRINGS } from './core/strings';
+import {
+  formatHistoryItem,
+  formatHistoryTimestamp,
+  mapRecognitionError,
+  STRINGS,
+} from './core/strings';
 import type {
   DialogState,
   DialogUI,
@@ -1005,7 +1010,9 @@ export function App() {
             {dialogState.history.map((item) => (
               <li key={item.id} className="history-item">
                 <span>{formatHistoryItem(item, activeLang)}</span>
-                <span className="history-tag">{item.timestamp}</span>
+                <span className="history-tag">
+                  {formatHistoryTimestamp(item.timestamp, activeLang)}
+                </span>
               </li>
             ))}
           </ul>

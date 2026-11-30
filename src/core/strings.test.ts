@@ -3,7 +3,9 @@ import consumersData from '../data/consumers.json';
 import certificatesData from '../data/certificates.json';
 import {
   formatHistoryItem,
+  formatHistoryTimestamp,
   localizeApplicantName,
+  localizeDurationWithSuffix,
   localizeName,
   mapRecognitionError,
   MIC_ERROR_CODES,
@@ -81,5 +83,20 @@ describe('localized consumer and applicant names', () => {
         'ta',
       ),
     ).toContain('Old Entry');
+  });
+
+  it('localizes cert header, demo strip heading, Tamil ETA suffix, and history timestamps (C7)', () => {
+    expect(STRINGS.ta.ui.certCardTitle).toContain('இ-சேவை');
+    expect(STRINGS.hi.ui.certCardTitle).toContain('ई-सेवा');
+    expect(STRINGS.ta.ui.howItWorksTitle).not.toContain('On-Device');
+    expect(STRINGS.hi.ui.howItWorksTitle).not.toContain('On-Device');
+    expect(STRINGS.hi.micErrors.denied.message.toLowerCase()).not.toContain('lock');
+    expect(localizeDurationWithSuffix('3 hours', 'ta')).toBe('3 மணி நேரத்தில்');
+    expect(localizeDurationWithSuffix('2 hours', 'ta')).toBe('2 மணி நேரத்தில்');
+    expect(localizeDurationWithSuffix('90 minutes', 'ta')).toBe('90 நிமிடத்தில்');
+
+    const formatted = formatHistoryTimestamp('2026-11-30T16:12:00.000Z', 'en');
+    expect(formatted).not.toContain('#');
+    expect(formatted).toMatch(/\d{1,2}:\d{2}/);
   });
 });
