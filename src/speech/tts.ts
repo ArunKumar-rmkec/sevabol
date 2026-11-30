@@ -57,12 +57,28 @@ export function stopSpeaking(): void {
   }
 }
 
+function cancelExistingSpeechIfSpeaking(): void {
+  if (!isSpeechSynthesisSupported()) return;
+  const synth = window.speechSynthesis;
+  if (synth.speaking || synth.pending) {
+    stopSpeaking();
+  }
+}
+
 /**
- * Reading delay (~1.5s + 60ms per char, capped at 6s) used when no TTS voice exists
- * or when speechSynthesis never fires `onend`.
+ * Reading delay (~1.5s + 60ms per char, capped at 6s) used only when no TTS voice exists
+ * or speechSynthesis is unsupported.
  */
 export function computeReadingDelayMs(text: string): number {
   return Math.min(6000, 1500 + text.trim().length * 60);
+}
+
+/**
+ * Generous safety timeout (15s to 25s, ~150ms per char) used when TTS is active,
+ * in case the browser never fires `onend`. Does not cancel speech on timeout.
+ */
+export function computeSafetyTimeoutMs(text: string): number {
+  return Math.min(25000, Math.max(15000, text.trim().length * 150));
 }
 
 export function speakText(
@@ -82,8 +98,15 @@ export function speakText(
     return false;
   }
 
+  let ended = false;
+  const done = () => {
+    if (ended) return;
+    ended = true;
+    callbacks?.onEnd?.();
+  };
+
   try {
-    window.speechSynthesis.cancel();
+    cancelExistingSpeechIfSpeaking();
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.lang = STRINGS[lang].bcp47;
     if (matchedVoice) {
@@ -95,20 +118,21 @@ export function speakText(
     }
     utterance.rate = 0.95;
     utterance.onstart = () => callbacks?.onStart?.();
-    utterance.onend = () => callbacks?.onEnd?.();
-    utterance.onerror = () => callbacks?.onEnd?.();
+    utterance.onend = done;
+    utterance.onerror = done;
     window.speechSynthesis.speak(utterance);
     return true;
   } catch {
-    callbacks?.onEnd?.();
+    done();
     return false;
   }
 }
 
 /**
- * Speaks `text` in `lang` and invokes `onDone` when speaking ends, OR after a reading
- * delay (~1.5s + 60ms/char, capped at 6s) if no voice exists or `onend` never fires.
- * Returns a cancel function that aborts speech and suppresses `onDone`.
+ * Speaks `text` in `lang` and invokes `onDone` when utterance `onend`/`onerror` fires
+ * (with a generous safety timeout if `onend` never arrives). When no voice exists or
+ * TTS is unsupported, falls back to a short reading delay without calling `stopSpeaking`.
+ * Returns a cancel function that aborts active speech and suppresses `onDone`.
  */
 export function speakForReply(
   text: string,
@@ -122,6 +146,7 @@ export function speakForReply(
   }
 
   let settled = false;
+  let ttsActive = false;
   let fallbackTimer: number | null = null;
   const readingDelay = computeReadingDelayMs(trimmed);
 
@@ -135,6 +160,7 @@ export function speakForReply(
   const finish = () => {
     if (settled) return;
     settled = true;
+    ttsActive = false;
     clearFallback();
     callbacks?.onDone?.();
   };
@@ -143,7 +169,10 @@ export function speakForReply(
     if (settled) return;
     settled = true;
     clearFallback();
-    stopSpeaking();
+    if (ttsActive) {
+      ttsActive = false;
+      stopSpeaking();
+    }
   };
 
   const voices = getVoices();
@@ -157,7 +186,7 @@ export function speakForReply(
   }
 
   try {
-    window.speechSynthesis.cancel();
+    cancelExistingSpeechIfSpeaking();
     const utterance = new SpeechSynthesisUtterance(trimmed);
     utterance.lang = STRINGS[lang].bcp47;
     if (matchedVoice) {
@@ -177,13 +206,12 @@ export function speakForReply(
     // Signal speaking immediately so UI/tap-to-interrupt works even if `onstart` is delayed/silent
     callbacks?.onStart?.();
 
-    fallbackTimer = window.setTimeout(() => {
-      stopSpeaking();
-      finish();
-    }, readingDelay);
+    fallbackTimer = window.setTimeout(finish, computeSafetyTimeoutMs(trimmed));
 
+    ttsActive = true;
     window.speechSynthesis.speak(utterance);
   } catch {
+    ttsActive = false;
     clearFallback();
     fallbackTimer = window.setTimeout(finish, readingDelay);
   }
@@ -200,13 +228,15 @@ const PICKER_SEGMENTS: Array<{ text: string; lang: Lang }> = [
 
 /**
  * Speaks the multilingual language-choice prompt (Tamil, Hindi, English),
- * falling back to reading delay if TTS voices are unavailable or `onend` never fires.
+ * waiting for `onend`/`onerror` with a generous safety timeout when TTS is active,
+ * or falling back to reading delay if TTS voices are unavailable.
  */
 export function speakMultilingualPrompt(callbacks?: {
   onStart?: () => void;
   onDone?: () => void;
 }): () => void {
   let settled = false;
+  let ttsActive = false;
   let timerId: number | null = null;
 
   const clearTimer = () => {
@@ -219,6 +249,7 @@ export function speakMultilingualPrompt(callbacks?: {
   const finish = () => {
     if (settled) return;
     settled = true;
+    ttsActive = false;
     clearTimer();
     callbacks?.onDone?.();
   };
@@ -227,7 +258,10 @@ export function speakMultilingualPrompt(callbacks?: {
     if (settled) return;
     settled = true;
     clearTimer();
-    stopSpeaking();
+    if (ttsActive) {
+      ttsActive = false;
+      stopSpeaking();
+    }
   };
 
   const readingDelay = computeReadingDelayMs(PICKER_COMBINED_PROMPT);
@@ -242,7 +276,7 @@ export function speakMultilingualPrompt(callbacks?: {
     voices.length > 0 &&
     (findVoiceForLang('ta') !== null || findVoiceForLang('hi') !== null);
 
-  // If voices haven't loaded yet, or only English/no voices exist, speak one clean utterance with fallback timer
+  // If voices haven't loaded yet, or only English/no voices exist, speak one clean utterance
   if (voices.length === 0 || !hasIndicVoice) {
     const enVoice = findVoiceForLang('en');
     if (voices.length > 0 && !enVoice) {
@@ -257,7 +291,7 @@ export function speakMultilingualPrompt(callbacks?: {
     const delay = computeReadingDelayMs(promptText);
 
     try {
-      window.speechSynthesis.cancel();
+      cancelExistingSpeechIfSpeaking();
       const utterance = new SpeechSynthesisUtterance(promptText);
       utterance.lang = 'en-IN';
       if (enVoice) {
@@ -275,12 +309,11 @@ export function speakMultilingualPrompt(callbacks?: {
       utterance.onerror = finish;
 
       callbacks?.onStart?.();
-      timerId = window.setTimeout(() => {
-        stopSpeaking();
-        finish();
-      }, delay);
+      timerId = window.setTimeout(finish, computeSafetyTimeoutMs(promptText));
+      ttsActive = true;
       window.speechSynthesis.speak(utterance);
     } catch {
+      ttsActive = false;
       clearTimer();
       timerId = window.setTimeout(finish, delay);
     }
@@ -313,32 +346,32 @@ export function speakMultilingualPrompt(callbacks?: {
       }
       utterance.rate = 0.95;
 
+      let segmentDone = false;
       const advance = () => {
+        if (segmentDone || settled) return;
+        segmentDone = true;
+        ttsActive = false;
         clearTimer();
         speakSegment(index + 1);
       };
 
       utterance.onend = advance;
       utterance.onerror = advance;
-      timerId = window.setTimeout(() => {
-        stopSpeaking();
-        advance();
-      }, computeReadingDelayMs(seg.text));
+      timerId = window.setTimeout(advance, computeSafetyTimeoutMs(seg.text));
 
       if (index === 0) {
         callbacks?.onStart?.();
       }
+      ttsActive = true;
       window.speechSynthesis.speak(utterance);
     } catch {
+      ttsActive = false;
+      clearTimer();
       speakSegment(index + 1);
     }
   };
 
-  try {
-    window.speechSynthesis.cancel();
-  } catch {
-    // Ignore cancel error
-  }
+  cancelExistingSpeechIfSpeaking();
   speakSegment(0);
 
   return cancel;
