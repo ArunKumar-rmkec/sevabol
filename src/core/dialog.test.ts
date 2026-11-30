@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   createInitialState,
   handleSilence,
+  repromptForStep,
   stepDialog,
   submitKeypadDigits,
 } from './dialog';
@@ -9,6 +10,7 @@ import {
   formatHistoryItem,
   localizeCertificate,
   localizeDate,
+  STRINGS,
 } from './strings';
 import type { Lang } from './types';
 
@@ -760,5 +762,56 @@ describe('global menu commands and mid-flow intent switching', () => {
     const noRes = stepDialog(confState, 'no', 'en');
     expect(noRes.state.step).toBe('ask_consumer_number');
     expect(noRes.state.pendingFlow).toBe('bill_status');
+  });
+});
+
+describe('repromptForStep — mid-flow language switching', () => {
+  it('re-prompts every step in ta, hi, and en while preserving pending state', () => {
+    const askConsumer = stepDialog(createInitialState('en'), 'my bill', 'en').state;
+    const confirmConsumer = stepDialog(askConsumer, '041234567890', 'en').state;
+    const confirmPayment = stepDialog(confirmConsumer, 'yes', 'en').state;
+    const askCert = stepDialog(createInitialState('en'), 'certificate', 'en').state;
+    const confirmCert = stepDialog(askCert, '20260101', 'en').state;
+    const askArea = stepDialog(createInitialState('en'), 'power cut', 'en').state;
+    const confirmArea = stepDialog(askArea, 'Anna Nagar', 'en').state;
+    const anythingElse = stepDialog(confirmCert, 'yes', 'en').state;
+
+    for (const lang of ['ta', 'hi', 'en'] as const) {
+      const s = STRINGS[lang];
+
+      const r1 = repromptForStep(askConsumer, lang);
+      expect(r1.reply).toBe(s.askConsumerNumber);
+      expect(r1.state.pendingFlow).toBe('bill_status');
+      expect(r1.expectsAnswer).toBe(true);
+
+      const r2 = repromptForStep(confirmConsumer, lang);
+      expect(r2.reply).toBe(s.confirmNumber('041 234 567 890'));
+      expect(r2.state.pendingDigits).toBe('041234567890');
+
+      const r3 = repromptForStep(confirmPayment, lang);
+      expect(r3.reply).toBe(s.confirmPayment(640, '5 December'));
+      expect(r3.state.pendingDigits).toBe('041234567890');
+      expect(r3.state.lastConsumerNumber).toBe('041234567890');
+      expect(r3.ui.billCard?.consumerNumber).toBe('041234567890');
+
+      const r4 = repromptForStep(askCert, lang);
+      expect(r4.reply).toBe(s.askCertId);
+
+      const r5 = repromptForStep(confirmCert, lang);
+      expect(r5.reply).toBe(s.confirmNumber('202 601 01'));
+      expect(r5.state.pendingDigits).toBe('20260101');
+
+      const r6 = repromptForStep(askArea, lang);
+      expect(r6.reply).toBe(s.askComplaintArea);
+
+      const r7 = repromptForStep(confirmArea, lang);
+      expect(r7.state.pendingArea).toBe('Anna Nagar');
+      if (lang === 'ta') expect(r7.reply).toContain('அண்ணா நகர்');
+      if (lang === 'hi') expect(r7.reply).toContain('अन्ना नगर');
+      if (lang === 'en') expect(r7.reply).toContain('Anna Nagar');
+
+      const r8 = repromptForStep(anythingElse, lang);
+      expect(r8.reply).toBe(s.anythingElsePrompt);
+    }
   });
 });

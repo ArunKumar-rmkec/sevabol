@@ -407,4 +407,38 @@ test.describe('SevaBol V2 E2E flows', () => {
     await page.getByTestId('demo-send').click();
     await expect(page.locator('.bill-card')).toContainText('Unpaid');
   });
+
+  test('(j) mid-flow language switch re-asks current prompt in new language and resumes listening', async ({
+    page,
+  }) => {
+    await installSpeechMock(page, { speakDurationMs: 250 });
+    await page.addInitScript(() => {
+      window.localStorage.setItem('sevabol_lang_v1', 'en');
+    });
+
+    await page.goto('./');
+
+    const mic = page.getByTestId('mic-button');
+    await expect(mic).toHaveAttribute('data-state', 'listening');
+
+    // Say "my bill" in English -> asks 12-digit number and returns to listening
+    await page.evaluate(() => {
+      (window as unknown as { __mockSpeech: { emitResult: (t: string) => void } }).__mockSpeech.emitResult(
+        'my bill',
+      );
+    });
+    await expect(page.getByTestId('reply')).toContainText('12-digit');
+    await expect(mic).toHaveAttribute('data-state', 'listening');
+
+    // Tap the Hindi pill mid-flow -> speaks Hindi ask-number prompt and resumes listening automatically
+    await page.getByTestId('lang-hi').click();
+    await expect(page.getByTestId('reply')).toContainText('12 अंकों का बिजली नंबर');
+    await expect(mic).toHaveAttribute('data-state', 'speaking');
+    await expect(mic).toHaveAttribute('data-state', 'listening');
+
+    const startedLangs = await page.evaluate(
+      () => (window as unknown as { __mockSpeech: { startedLangs: string[] } }).__mockSpeech.startedLangs,
+    );
+    expect(startedLangs[startedLangs.length - 1]).toBe('hi-IN');
+  });
 });

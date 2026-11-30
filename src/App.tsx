@@ -11,6 +11,7 @@ import { UpiModal } from './components/UpiModal';
 import {
   createInitialState,
   handleSilence,
+  repromptForStep,
   stepDialog,
   submitKeypadDigits,
 } from './core/dialog';
@@ -563,6 +564,7 @@ export function App() {
   const handleSwitchLanguage = (lang: Lang) => {
     stopActiveListening();
     stopAllSpeechAndPending();
+    consecutiveSilenceRef.current = 0;
     saveLang(lang);
     const current = stateRef.current;
     const isFresh = current.step === 'greeting' && !userSaid;
@@ -571,7 +573,20 @@ export function App() {
       return;
     }
     setSelectedLang(lang);
-    setDialogState((prev) => ({ ...prev, lang }));
+    if (upiPendingRef.current) {
+      setDialogState((prev) => ({ ...prev, lang }));
+      return;
+    }
+    const reprompt = repromptForStep(current, lang);
+    setDialogState(reprompt.state);
+    setDialogUI((prev) => ({
+      ...prev,
+      showKeypad: reprompt.ui.showKeypad,
+      keypadLength: reprompt.ui.keypadLength ?? prev.keypadLength,
+      billCard: reprompt.ui.billCard ?? prev.billCard,
+    }));
+    setReply(reprompt.reply);
+    speakReply(reprompt.reply, lang, reprompt.expectsAnswer ?? true);
   };
 
   const handleOpenLanguagePicker = () => {

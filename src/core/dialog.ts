@@ -1001,6 +1001,71 @@ export function handleSilence(state: DialogState, lang: Lang): DialogResult {
 }
 
 /**
+ * Regenerates the prompt for the current dialog step in `lang`, preserving
+ * pending digits, area, consumer, attempts, paid list, and history.
+ */
+export function repromptForStep(state: DialogState, lang: Lang): DialogResult {
+  const s = STRINGS[lang];
+  const nextState: DialogState = {
+    ...state,
+    lang,
+    silenceCount: 0,
+  };
+
+  switch (state.step) {
+    case 'greeting':
+      return withReply(nextState, s.greeting);
+    case 'ask_consumer_number':
+      return withReply(nextState, s.askConsumerNumber, {
+        showKeypad: state.attempts >= 3,
+        keypadLength: 12,
+      });
+    case 'confirm_consumer_number': {
+      const grouped = formatDigitsInGroupsOfThree(state.pendingDigits ?? '');
+      return withReply(nextState, s.confirmNumber(grouped));
+    }
+    case 'confirm_payment': {
+      const consumer = findConsumer(state.pendingDigits ?? state.lastConsumerNumber);
+      if (!consumer) {
+        return withReply(nextState, s.askConsumerNumber);
+      }
+      const isPaid =
+        consumer.paid ||
+        state.paidConsumerNumbers.includes(consumer.consumerNumber);
+      return withReply(
+        nextState,
+        s.confirmPayment(consumer.amount, consumer.dueDate),
+        { showKeypad: false, billCard: { ...consumer, paid: isPaid } },
+      );
+    }
+    case 'ask_cert_id':
+      return withReply(nextState, s.askCertId, {
+        showKeypad: state.attempts >= 3,
+        keypadLength: 10,
+      });
+    case 'confirm_cert_id': {
+      const grouped = formatDigitsInGroupsOfThree(state.pendingDigits ?? '');
+      return withReply(nextState, s.confirmNumber(grouped));
+    }
+    case 'ask_complaint_area':
+      return withReply(nextState, s.askComplaintArea);
+    case 'confirm_complaint_area': {
+      const areaObj = resolveAreaInput(state.pendingArea ?? '') ?? {
+        area: state.pendingArea ?? '',
+      };
+      return withReply(
+        nextState,
+        s.confirmComplaintArea(localizeArea(areaObj, lang)),
+      );
+    }
+    case 'anything_else':
+      return withReply(nextState, s.anythingElsePrompt);
+    default:
+      return withReply(nextState, s.greeting);
+  }
+}
+
+/**
  * Feeds digits entered from the fallback keypad into the exact same dialog pipeline.
  */
 export function submitKeypadDigits(
