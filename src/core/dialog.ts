@@ -6,7 +6,7 @@ import {
   matchKnownArea,
   resolveAreaInput,
 } from './complaint';
-import { detectIntent, detectSpokenLang } from './intent';
+import { detectIntent, detectSpokenLang, isMenuCommand } from './intent';
 import {
   applyPartialCorrection,
   extractDigits,
@@ -19,6 +19,7 @@ import type {
   DialogResult,
   DialogState,
   DialogUI,
+  Intent,
   Lang,
 } from './types';
 
@@ -97,6 +98,235 @@ export function createInitialState(lang: Lang = 'en'): DialogState {
   };
 }
 
+type FlowIntent = 'bill_status' | 'bill_pay' | 'certificate_status' | 'complaint';
+
+function isFlowIntent(intent: Intent): intent is FlowIntent {
+  return (
+    intent === 'bill_status' ||
+    intent === 'bill_pay' ||
+    intent === 'certificate_status' ||
+    intent === 'complaint'
+  );
+}
+
+const AREA_HINT_RE =
+  /\b(?:nagar|colony|road|street|puram|palayam|pakkam|pet|layout|sector|phase|ward|town|village|cross|avenue|salai|theru|area is|locality is|my area)\b|நகர்|காலனி|ரோடு|சாலை|தெரு|பகுதி|नगर|कॉलोनी|रोड|सड़क|गली|इलाका/iu;
+
+function isLikelyAreaPhrase(utterance: string): boolean {
+  return matchKnownArea(utterance) !== null || AREA_HINT_RE.test(utterance);
+}
+
+function resetToMenu(baseState: DialogState, effectiveLang: Lang): DialogResult {
+  return withReply(
+    {
+      ...baseState,
+      step: 'greeting',
+      pendingFlow: null,
+      pendingDigits: null,
+      previousDigits: null,
+      pendingArea: null,
+      attempts: 0,
+    },
+    STRINGS[effectiveLang].greeting,
+  );
+}
+
+function startFlowFromIntent(
+  baseState: DialogState,
+  intent: Intent,
+  trimmed: string,
+  digits: string,
+  effectiveLang: Lang,
+  options: { allowImplicit12Digits: boolean; allowLastConsumerShortcut: boolean },
+): DialogResult | null {
+  const s = STRINGS[effectiveLang];
+
+  if (
+    intent === 'bill_status' ||
+    (options.allowImplicit12Digits && intent === 'unknown' && digits.length === 12)
+  ) {
+    if (digits.length === 12) {
+      const grouped = formatDigitsInGroupsOfThree(digits);
+      return withReply(
+        {
+          ...baseState,
+          step: 'confirm_consumer_number',
+          pendingFlow: 'bill_status',
+          pendingDigits: digits,
+          previousDigits: digits,
+          pendingArea: null,
+          attempts: 0,
+        },
+        s.confirmNumber(grouped),
+      );
+    }
+    return withReply(
+      {
+        ...baseState,
+        step: 'ask_consumer_number',
+        pendingFlow: 'bill_status',
+        pendingDigits: null,
+        previousDigits: null,
+        pendingArea: null,
+        attempts: 0,
+      },
+      s.askConsumerNumber,
+    );
+  }
+
+  if (intent === 'bill_pay') {
+    if (digits.length === 12) {
+      const grouped = formatDigitsInGroupsOfThree(digits);
+      return withReply(
+        {
+          ...baseState,
+          step: 'confirm_consumer_number',
+          pendingFlow: 'bill_pay',
+          pendingDigits: digits,
+          previousDigits: digits,
+          pendingArea: null,
+          attempts: 0,
+        },
+        s.confirmNumber(grouped),
+      );
+    }
+
+    if (
+      digits.length === 0 &&
+      options.allowLastConsumerShortcut &&
+      baseState.lastConsumerNumber
+    ) {
+      const consumer = findConsumer(baseState.lastConsumerNumber);
+      if (consumer) {
+        const isPaid =
+          consumer.paid ||
+          baseState.paidConsumerNumbers.includes(consumer.consumerNumber);
+        const effectiveConsumer = { ...consumer, paid: isPaid };
+        if (isPaid) {
+          return withReply(
+            {
+              ...baseState,
+              step: 'anything_else',
+              pendingFlow: null,
+              pendingDigits: null,
+            },
+            s.alreadyPaid(consumer.amount),
+            { showKeypad: false, billCard: effectiveConsumer },
+          );
+        }
+        return withReply(
+          {
+            ...baseState,
+            step: 'confirm_payment',
+            pendingFlow: 'bill_pay',
+            pendingDigits: consumer.consumerNumber,
+            attempts: 0,
+          },
+          s.confirmPayment(consumer.amount, consumer.dueDate),
+          { showKeypad: false, billCard: effectiveConsumer },
+        );
+      }
+    }
+
+    return withReply(
+      {
+        ...baseState,
+        step: 'ask_consumer_number',
+        pendingFlow: 'bill_pay',
+        pendingDigits: null,
+        previousDigits: null,
+        pendingArea: null,
+        attempts: 0,
+      },
+      s.askConsumerNumber,
+    );
+  }
+
+  if (intent === 'complaint') {
+    const matchedArea = matchKnownArea(trimmed);
+    if (matchedArea) {
+      return withReply(
+        {
+          ...baseState,
+          step: 'confirm_complaint_area',
+          pendingFlow: 'complaint',
+          pendingDigits: null,
+          previousDigits: null,
+          pendingArea: matchedArea.area,
+          attempts: 0,
+        },
+        s.confirmComplaintArea(localizeArea(matchedArea, effectiveLang)),
+      );
+    }
+    return withReply(
+      {
+        ...baseState,
+        step: 'ask_complaint_area',
+        pendingFlow: 'complaint',
+        pendingDigits: null,
+        previousDigits: null,
+        pendingArea: null,
+        attempts: 0,
+      },
+      s.askComplaintArea,
+    );
+  }
+
+  if (intent === 'certificate_status') {
+    if (digits.length === 8 || digits.length === 10) {
+      const grouped = formatDigitsInGroupsOfThree(digits);
+      return withReply(
+        {
+          ...baseState,
+          step: 'confirm_cert_id',
+          pendingFlow: 'certificate_status',
+          pendingDigits: digits,
+          previousDigits: digits,
+          pendingArea: null,
+          attempts: 0,
+        },
+        s.confirmNumber(grouped),
+      );
+    }
+    return withReply(
+      {
+        ...baseState,
+        step: 'ask_cert_id',
+        pendingFlow: 'certificate_status',
+        pendingDigits: null,
+        previousDigits: null,
+        pendingArea: null,
+        attempts: 0,
+      },
+      s.askCertId,
+    );
+  }
+
+  return null;
+}
+
+function trySwitchFlow(
+  baseState: DialogState,
+  trimmed: string,
+  effectiveLang: Lang,
+  expectedDigitLengths: readonly number[],
+): DialogResult | null {
+  const digits = extractDigits(trimmed, effectiveLang);
+  if (expectedDigitLengths.includes(digits.length)) {
+    return null;
+  }
+
+  const intent = detectIntent(trimmed);
+  if (!isFlowIntent(intent) || intent === baseState.pendingFlow) {
+    return null;
+  }
+
+  return startFlowFromIntent(baseState, intent, trimmed, digits, effectiveLang, {
+    allowImplicit12Digits: false,
+    allowLastConsumerShortcut: false,
+  });
+}
+
 export function stepDialog(
   state: DialogState,
   utterance: string,
@@ -111,151 +341,22 @@ export function stepDialog(
     lang: effectiveLang,
   };
 
+  if (
+    baseState.step !== 'greeting' &&
+    isMenuCommand(trimmed, { allowPodhum: baseState.step !== 'anything_else' })
+  ) {
+    return resetToMenu(baseState, effectiveLang);
+  }
+
   if (baseState.step === 'greeting' || baseState.step === 'anything_else') {
     const intent = detectIntent(trimmed);
     const digits = extractDigits(trimmed, effectiveLang);
 
-    if (intent === 'bill_status' || (intent === 'unknown' && digits.length === 12)) {
-      if (digits.length === 12) {
-        const grouped = formatDigitsInGroupsOfThree(digits);
-        return withReply(
-          {
-            ...baseState,
-            step: 'confirm_consumer_number',
-            pendingFlow: 'bill_status',
-            pendingDigits: digits,
-            attempts: 0,
-          },
-          s.confirmNumber(grouped),
-        );
-      }
-      return withReply(
-        {
-          ...baseState,
-          step: 'ask_consumer_number',
-          pendingFlow: 'bill_status',
-          pendingDigits: null,
-          attempts: 0,
-        },
-        s.askConsumerNumber,
-      );
-    }
-
-    if (intent === 'bill_pay') {
-      if (digits.length === 12) {
-        const grouped = formatDigitsInGroupsOfThree(digits);
-        return withReply(
-          {
-            ...baseState,
-            step: 'confirm_consumer_number',
-            pendingFlow: 'bill_pay',
-            pendingDigits: digits,
-            attempts: 0,
-          },
-          s.confirmNumber(grouped),
-        );
-      }
-
-      if (
-        digits.length === 0 &&
-        baseState.step === 'anything_else' &&
-        baseState.lastConsumerNumber
-      ) {
-        const consumer = findConsumer(baseState.lastConsumerNumber);
-        if (consumer) {
-          const isPaid =
-            consumer.paid ||
-            baseState.paidConsumerNumbers.includes(consumer.consumerNumber);
-          const effectiveConsumer = { ...consumer, paid: isPaid };
-          if (isPaid) {
-            return withReply(
-              {
-                ...baseState,
-                step: 'anything_else',
-                pendingFlow: null,
-                pendingDigits: null,
-              },
-              s.alreadyPaid(consumer.amount),
-              { showKeypad: false, billCard: effectiveConsumer },
-            );
-          }
-          return withReply(
-            {
-              ...baseState,
-              step: 'confirm_payment',
-              pendingFlow: 'bill_pay',
-              pendingDigits: consumer.consumerNumber,
-              attempts: 0,
-            },
-            s.confirmPayment(consumer.amount, consumer.dueDate),
-            { showKeypad: false, billCard: effectiveConsumer },
-          );
-        }
-      }
-
-      return withReply(
-        {
-          ...baseState,
-          step: 'ask_consumer_number',
-          pendingFlow: 'bill_pay',
-          pendingDigits: null,
-          attempts: 0,
-        },
-        s.askConsumerNumber,
-      );
-    }
-
-    if (intent === 'complaint') {
-      const matchedArea = matchKnownArea(trimmed);
-      if (matchedArea) {
-        return withReply(
-          {
-            ...baseState,
-            step: 'confirm_complaint_area',
-            pendingFlow: 'complaint',
-            pendingArea: matchedArea.area,
-            attempts: 0,
-          },
-          s.confirmComplaintArea(localizeArea(matchedArea, effectiveLang)),
-        );
-      }
-      return withReply(
-        {
-          ...baseState,
-          step: 'ask_complaint_area',
-          pendingFlow: 'complaint',
-          pendingArea: null,
-          attempts: 0,
-        },
-        s.askComplaintArea,
-      );
-    }
-
-    if (intent === 'certificate_status') {
-      if (digits.length === 8 || digits.length === 10) {
-        const grouped = formatDigitsInGroupsOfThree(digits);
-        return withReply(
-          {
-            ...baseState,
-            step: 'confirm_cert_id',
-            pendingFlow: 'certificate_status',
-            pendingDigits: digits,
-            attempts: 0,
-          },
-          s.confirmNumber(grouped),
-        );
-      }
-      return withReply(
-        {
-          ...baseState,
-          step: 'ask_cert_id',
-          pendingFlow: 'certificate_status',
-          pendingDigits: null,
-          attempts: 0,
-        },
-        s.askCertId,
-      );
-    }
+    const flowResult = startFlowFromIntent(baseState, intent, trimmed, digits, effectiveLang, {
+      allowImplicit12Digits: true,
+      allowLastConsumerShortcut: baseState.step === 'anything_else',
+    });
+    if (flowResult) return flowResult;
 
     if (baseState.step === 'anything_else') {
       if (intent === 'no') {
@@ -265,6 +366,8 @@ export function stepDialog(
             step: 'greeting',
             pendingFlow: null,
             pendingDigits: null,
+            previousDigits: null,
+            pendingArea: null,
             attempts: 0,
           },
           s.goodbye,
@@ -305,6 +408,9 @@ export function stepDialog(
       effectiveLang,
     );
     if (partial) return partial;
+
+    const switched = trySwitchFlow(baseState, trimmed, effectiveLang, [12]);
+    if (switched) return switched;
 
     if (digits.length === 0 && detectIntent(trimmed, { expectingYesNo: true }) === 'no') {
       return withReply(
@@ -365,6 +471,9 @@ export function stepDialog(
       effectiveLang,
     );
     if (partial) return partial;
+
+    const switched = trySwitchFlow(baseState, trimmed, effectiveLang, [12]);
+    if (switched) return switched;
 
     const intent = detectIntent(trimmed, { expectingYesNo: true });
     if (intent === 'yes') {
@@ -611,6 +720,9 @@ export function stepDialog(
     );
     if (partial) return partial;
 
+    const switched = trySwitchFlow(baseState, trimmed, effectiveLang, [8, 10]);
+    if (switched) return switched;
+
     if (digits.length === 0 && detectIntent(trimmed, { expectingYesNo: true }) === 'no') {
       return withReply(
         {
@@ -674,6 +786,9 @@ export function stepDialog(
     );
     if (partial) return partial;
 
+    const switched = trySwitchFlow(baseState, trimmed, effectiveLang, [8, 10]);
+    if (switched) return switched;
+
     const intent = detectIntent(trimmed, { expectingYesNo: true });
     if (intent === 'yes') {
       const cert = findCertificate(baseState.pendingDigits);
@@ -733,6 +848,11 @@ export function stepDialog(
   }
 
   if (baseState.step === 'ask_complaint_area') {
+    if (!isLikelyAreaPhrase(trimmed)) {
+      const switched = trySwitchFlow(baseState, trimmed, effectiveLang, []);
+      if (switched) return switched;
+    }
+
     if (detectIntent(trimmed, { expectingYesNo: true }) === 'no') {
       return withReply(
         {

@@ -355,6 +355,47 @@ const PAID_INQUIRY_PHRASES = [
   'जमा हुआ',
 ];
 
+const MENU_ASCII = [
+  'go back',
+  'back',
+  'start over',
+  'start again',
+  'restart',
+  'menu',
+  'main menu',
+  'home',
+  'cancel',
+  'stop',
+  'mudhal irundhu',
+  'wapas',
+  'peeche',
+];
+
+const MENU_INDIC = [
+  'முதலில் இருந்து',
+  'திரும்ப',
+  'மெனு',
+  'நிறுத்து',
+  'रुको',
+  'वापस',
+  'मेनू',
+  'शुरू से',
+  'बंद करो',
+  'पीछे',
+];
+
+export function isMenuCommand(
+  utterance: string,
+  options?: { allowPodhum?: boolean },
+): boolean {
+  const lower = utterance.replace(/[’‘]/g, "'").toLowerCase().trim();
+  if (!lower) return false;
+  if (hasAsciiWord(lower, MENU_ASCII)) return true;
+  if (hasSubstring(lower, MENU_INDIC)) return true;
+  if (options?.allowPodhum !== false && lower.includes('போதும்')) return true;
+  return false;
+}
+
 export interface DetectIntentOptions {
   expectingYesNo?: boolean;
 }
@@ -463,6 +504,7 @@ const TANGLISH_MARKERS = [
   'pochu',
   'pugar',
   'pugaar',
+  'irundhu',
 ];
 
 const HINGLISH_MARKERS = [
@@ -506,6 +548,8 @@ const HINGLISH_MARKERS = [
   'gai',
   'shikayat',
   'shikaayat',
+  'wapas',
+  'peeche',
 ];
 
 /**

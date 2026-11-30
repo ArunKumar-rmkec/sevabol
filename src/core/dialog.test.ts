@@ -639,3 +639,126 @@ describe('localization helpers — dates, certificates, and structured history',
     expect(formatHistoryItem(certItem, 'en')).toContain('Community Certificate');
   });
 });
+
+describe('global menu commands and mid-flow intent switching', () => {
+  it('returns to menu from every non-greeting step in English, Tamil, and Hindi', () => {
+    // Build representative states for every non-greeting step
+    const askConsumer = stepDialog(createInitialState('en'), 'check bill', 'en').state;
+    const confirmConsumer = stepDialog(askConsumer, '041234567890', 'en').state;
+    const confirmPayment = stepDialog(confirmConsumer, 'yes', 'en').state;
+    const askCert = stepDialog(createInitialState('ta'), 'சான்றிதழ் நிலை', 'ta').state;
+    const confirmCert = stepDialog(askCert, '20260101', 'ta').state;
+    const askArea = stepDialog(createInitialState('hi'), 'बिजली गई', 'hi').state;
+    const confirmArea = stepDialog(askArea, 'Anna Nagar', 'hi').state;
+    const anythingElse = stepDialog(confirmCert, 'ஆமாம்', 'ta').state;
+
+    const stepsAndCmds: Array<[typeof askConsumer, Lang, string]> = [
+      [askConsumer, 'en', 'go back'],
+      [confirmConsumer, 'en', 'main menu'],
+      [confirmPayment, 'en', 'cancel'],
+      [askCert, 'ta', 'போதும்'],
+      [confirmCert, 'ta', 'முதலில் இருந்து'],
+      [askArea, 'hi', 'वापस'],
+      [confirmArea, 'hi', 'शुरू से'],
+      [anythingElse, 'ta', 'மெனு'],
+    ];
+
+    for (const [stepState, lang, cmd] of stepsAndCmds) {
+      const res = stepDialog(stepState, cmd, lang);
+      expect(res.state.step, `${stepState.step}:${cmd}`).toBe('greeting');
+      expect(res.state.pendingFlow).toBeNull();
+      expect(res.state.pendingDigits).toBeNull();
+      expect(res.state.previousDigits).toBeNull();
+      expect(res.state.pendingArea).toBeNull();
+      expect(res.state.attempts).toBe(0);
+      expect(res.ui.showKeypad).toBe(false);
+      expect(res.ui.showUpiModal).toBeFalsy();
+      expect(res.state.paidConsumerNumbers).toHaveLength(0);
+    }
+
+    // Confirm additional menu phrases (stop, restart, home, wapas, peeche, mudhal irundhu)
+    for (const [lang, cmd] of [
+      ['en', 'start over'],
+      ['en', 'start again'],
+      ['en', 'restart'],
+      ['en', 'home'],
+      ['en', 'stop'],
+      ['ta', 'திரும்ப'],
+      ['ta', 'நிறுத்து'],
+      ['ta', 'mudhal irundhu'],
+      ['hi', 'रुको'],
+      ['hi', 'मेनू'],
+      ['hi', 'बंद करो'],
+      ['hi', 'पीछे'],
+      ['hi', 'wapas'],
+      ['hi', 'peeche'],
+    ] as const) {
+      const s0 = stepDialog(createInitialState(lang), '041234567890', lang).state;
+      expect(s0.step).toBe('confirm_consumer_number');
+      const res = stepDialog(s0, cmd, lang);
+      expect(res.state.step, `${lang}:${cmd}`).toBe('greeting');
+      expect(res.state.pendingDigits).toBeNull();
+      expect(res.state.previousDigits).toBeNull();
+    }
+
+    // "போதும்" at anything_else does not trigger the menu reset (reserved for batch B closing)
+    const podhumAtAnythingElse = stepDialog(anythingElse, 'போதும்', 'ta');
+    expect(podhumAtAnythingElse.state.step).toBe('anything_else');
+  });
+
+  it('switches flows mid-flow in en, ta, and hi when another clear intent is spoken without expected digits', () => {
+    // EN: ask_consumer_number -> certificate_status
+    let sEn = stepDialog(createInitialState('en'), 'check bill', 'en').state;
+    expect(sEn.step).toBe('ask_consumer_number');
+    const swCert = stepDialog(sEn, 'check my income certificate', 'en');
+    expect(swCert.state.step).toBe('ask_cert_id');
+    expect(swCert.state.pendingFlow).toBe('certificate_status');
+
+    // EN: confirm_consumer_number -> complaint
+    sEn = stepDialog(createInitialState('en'), 'check bill 041234567890', 'en').state;
+    expect(sEn.step).toBe('confirm_consumer_number');
+    const swComplaint = stepDialog(sEn, 'report power cut in Anna Nagar', 'en');
+    expect(swComplaint.state.step).toBe('confirm_complaint_area');
+    expect(swComplaint.state.pendingFlow).toBe('complaint');
+    expect(swComplaint.state.pendingDigits).toBeNull();
+
+    // TA: ask_cert_id -> bill_pay with 12 digits jumps straight to confirm_consumer_number
+    const sTa = stepDialog(createInitialState('ta'), 'சான்றிதழ் நிலை', 'ta').state;
+    expect(sTa.step).toBe('ask_cert_id');
+    const swPayTa = stepDialog(sTa, 'பில் கட்டணும் 041234567890', 'ta');
+    expect(swPayTa.state.step).toBe('confirm_consumer_number');
+    expect(swPayTa.state.pendingFlow).toBe('bill_pay');
+    expect(swPayTa.state.pendingDigits).toBe('041234567890');
+
+    // TA: confirm_cert_id -> bill_status
+    const sTaConfirmCert = stepDialog(sTa, '20260101', 'ta').state;
+    expect(sTaConfirmCert.step).toBe('confirm_cert_id');
+    const swBillTa = stepDialog(sTaConfirmCert, 'என் மின்சார பில் எவ்வளவு', 'ta');
+    expect(swBillTa.state.step).toBe('ask_consumer_number');
+    expect(swBillTa.state.pendingFlow).toBe('bill_status');
+
+    // HI: ask_complaint_area -> bill_status
+    const sHi = stepDialog(createInitialState('hi'), 'बिजली गई', 'hi').state;
+    expect(sHi.step).toBe('ask_complaint_area');
+    const swBillHi = stepDialog(sHi, 'मेरा बिजली बिल कितना है', 'hi');
+    expect(swBillHi.state.step).toBe('ask_consumer_number');
+    expect(swBillHi.state.pendingFlow).toBe('bill_status');
+  });
+
+  it('does not misread yes/no words or area names as flow switches', () => {
+    // Area names containing EB / Power words stay in ask_complaint_area
+    const compState = stepDialog(createInitialState('en'), 'power cut', 'en').state;
+    const areaRes = stepDialog(compState, 'EB Colony', 'en');
+    expect(areaRes.state.step).toBe('confirm_complaint_area');
+    expect(areaRes.state.pendingFlow).toBe('complaint');
+    expect(areaRes.reply).toContain('EB Colony');
+
+    // Yes/No at confirm_consumer_number stay in bill_status flow
+    const confState = stepDialog(createInitialState('en'), 'check bill 041234567890', 'en').state;
+    const yesRes = stepDialog(confState, 'yes', 'en');
+    expect(yesRes.state.step).toBe('confirm_payment');
+    const noRes = stepDialog(confState, 'no', 'en');
+    expect(noRes.state.step).toBe('ask_consumer_number');
+    expect(noRes.state.pendingFlow).toBe('bill_status');
+  });
+});

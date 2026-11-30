@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { detectIntent, detectSpokenLang } from './intent';
+import { detectIntent, detectSpokenLang, isMenuCommand } from './intent';
 
 describe('detectIntent', () => {
   it('detects English intents accurately', () => {
@@ -121,5 +121,42 @@ describe('detectSpokenLang', () => {
     expect(detectSpokenLang('bijli bill kitna hai', 'en')).toBe('hi');
     expect(detectSpokenLang('check my electricity bill', 'ta')).toBe('ta');
     expect(detectSpokenLang('check my electricity bill', 'en')).toBe('en');
+  });
+});
+
+describe('isMenuCommand', () => {
+  it('recognizes English, Tamil, Hindi, Tanglish, and Hinglish menu commands', () => {
+    for (const cmd of [
+      'go back',
+      'back',
+      'start over',
+      'start again',
+      'restart',
+      'menu',
+      'main menu',
+      'home',
+      'cancel',
+      'stop',
+      'போதும்',
+      'முதலில் இருந்து',
+      'திரும்ப',
+      'மெனு',
+      'நிறுத்து',
+      'mudhal irundhu',
+      'रुको',
+      'वापस',
+      'मेनू',
+      'शुरू से',
+      'बंद करो',
+      'पीछे',
+      'wapas',
+      'peeche',
+    ]) {
+      expect(isMenuCommand(cmd), cmd).toBe(true);
+    }
+
+    expect(isMenuCommand('போதும்', { allowPodhum: false })).toBe(false);
+    expect(isMenuCommand('yes')).toBe(false);
+    expect(isMenuCommand('Anna Nagar')).toBe(false);
   });
 });
