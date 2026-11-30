@@ -464,7 +464,7 @@ describe('dialog state machine — bill pay & certificate status & rules', () =>
 
     const hiState = createInitialState('hi');
     expect(hiState.lastPrompt).toContain('शिकायत');
-    const rHi = stepDialog(hiState, 'कुछ नहीं', 'hi');
+    const rHi = stepDialog(hiState, 'यह क्या है', 'hi');
     expect(rHi.reply).toContain('शिकायत');
   });
 
@@ -703,9 +703,11 @@ describe('global menu commands and mid-flow intent switching', () => {
       expect(res.state.previousDigits).toBeNull();
     }
 
-    // "போதும்" at anything_else does not trigger the menu reset (reserved for batch B closing)
+    // "போதும்" at anything_else is a closing (goodbye)
     const podhumAtAnythingElse = stepDialog(anythingElse, 'போதும்', 'ta');
-    expect(podhumAtAnythingElse.state.step).toBe('anything_else');
+    expect(podhumAtAnythingElse.state.step).toBe('greeting');
+    expect(podhumAtAnythingElse.reply).toBe(STRINGS.ta.goodbye);
+    expect(podhumAtAnythingElse.expectsAnswer).toBe(false);
   });
 
   it('switches flows mid-flow in en, ta, and hi when another clear intent is spoken without expected digits', () => {
@@ -813,5 +815,76 @@ describe('repromptForStep — mid-flow language switching', () => {
       const r8 = repromptForStep(anythingElse, lang);
       expect(r8.reply).toBe(s.anythingElsePrompt);
     }
+  });
+});
+
+describe('closings at anything_else and greeting', () => {
+  it('treats all multilingual closing phrases as goodbye at anything_else and greeting', () => {
+    const cases: Array<[ 'en' | 'ta' | 'hi', string ]> = [
+      ['en', "that's all"],
+      ['en', 'thats all'],
+      ['en', 'nothing'],
+      ['en', 'nothing else'],
+      ['en', 'no thanks'],
+      ['en', 'thank you'],
+      ['en', 'thanks'],
+      ['en', 'bye'],
+      ['en', 'goodbye'],
+      ['en', 'done'],
+      ['en', 'finished'],
+      ['en', 'that is it'],
+      ['en', "I'm done"],
+      ['ta', 'போதும்'],
+      ['ta', 'ஒன்றுமில்லை'],
+      ['ta', 'ஒண்ணும் இல்ல'],
+      ['ta', 'நன்றி'],
+      ['ta', 'வேறு எதுவும் இல்லை'],
+      ['ta', 'இவ்வளவுதான்'],
+      ['ta', 'nandri'],
+      ['ta', 'podhum'],
+      ['hi', 'धन्यवाद'],
+      ['hi', 'शुक्रिया'],
+      ['hi', 'बस'],
+      ['hi', 'बस इतना ही'],
+      ['hi', 'कुछ नहीं'],
+      ['hi', 'और कुछ नहीं'],
+      ['hi', 'ठीक है बस'],
+      ['hi', 'dhanyavad'],
+      ['hi', 'shukriya'],
+    ];
+
+    for (const [lang, phrase] of cases) {
+      // At greeting
+      const gRes = stepDialog(createInitialState(lang), phrase, lang);
+      expect(gRes.state.step, `greeting:${lang}:${phrase}`).toBe('greeting');
+      expect(gRes.reply, `greeting:${lang}:${phrase}`).toBe(STRINGS[lang].goodbye);
+      expect(gRes.expectsAnswer, `greeting:${lang}:${phrase}`).toBe(false);
+
+      // At anything_else
+      const anythingElseState = {
+        ...createInitialState(lang),
+        step: 'anything_else' as const,
+      };
+      const aRes = stepDialog(anythingElseState, phrase, lang);
+      expect(aRes.state.step, `anything_else:${lang}:${phrase}`).toBe('greeting');
+      expect(aRes.reply, `anything_else:${lang}:${phrase}`).toBe(STRINGS[lang].goodbye);
+      expect(aRes.expectsAnswer, `anything_else:${lang}:${phrase}`).toBe(false);
+    }
+  });
+
+  it('still treats போதும் and बस in non-anything_else prompts as menu commands', () => {
+    const taAsk = stepDialog(createInitialState('ta'), 'பில் பார்க்கணும்', 'ta').state;
+    expect(taAsk.step).toBe('ask_consumer_number');
+    const taMenu = stepDialog(taAsk, 'போதும்', 'ta');
+    expect(taMenu.state.step).toBe('greeting');
+    expect(taMenu.reply).toBe(STRINGS.ta.greeting);
+    expect(taMenu.expectsAnswer).toBe(true);
+
+    const hiConfirm = stepDialog(createInitialState('hi'), 'बिल 041234567890', 'hi').state;
+    expect(hiConfirm.step).toBe('confirm_consumer_number');
+    const hiMenu = stepDialog(hiConfirm, 'बस', 'hi');
+    expect(hiMenu.state.step).toBe('greeting');
+    expect(hiMenu.reply).toBe(STRINGS.hi.greeting);
+    expect(hiMenu.expectsAnswer).toBe(true);
   });
 });

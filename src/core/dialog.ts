@@ -6,7 +6,12 @@ import {
   matchKnownArea,
   resolveAreaInput,
 } from './complaint';
-import { detectIntent, detectSpokenLang, isMenuCommand } from './intent';
+import {
+  detectIntent,
+  detectSpokenLang,
+  isClosingPhrase,
+  isMenuCommand,
+} from './intent';
 import {
   applyPartialCorrection,
   extractDigits,
@@ -358,26 +363,28 @@ export function stepDialog(
     });
     if (flowResult) return flowResult;
 
-    if (baseState.step === 'anything_else') {
-      if (intent === 'no') {
-        return withReply(
-          {
-            ...baseState,
-            step: 'greeting',
-            pendingFlow: null,
-            pendingDigits: null,
-            previousDigits: null,
-            pendingArea: null,
-            attempts: 0,
-          },
-          s.goodbye,
-          EMPTY_UI,
-          false,
-        );
-      }
-      if (intent === 'yes') {
-        return withReply(baseState, s.anythingElsePrompt);
-      }
+    if (
+      isClosingPhrase(trimmed) ||
+      (baseState.step === 'anything_else' && intent === 'no')
+    ) {
+      return withReply(
+        {
+          ...baseState,
+          step: 'greeting',
+          pendingFlow: null,
+          pendingDigits: null,
+          previousDigits: null,
+          pendingArea: null,
+          attempts: 0,
+        },
+        s.goodbye,
+        EMPTY_UI,
+        false,
+      );
+    }
+
+    if (baseState.step === 'anything_else' && intent === 'yes') {
+      return withReply(baseState, s.anythingElsePrompt);
     }
 
     return withReply(baseState, s.unclearIntent);

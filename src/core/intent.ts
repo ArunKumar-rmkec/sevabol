@@ -384,6 +384,8 @@ const MENU_INDIC = [
   'पीछे',
 ];
 
+const HINDI_BAS_RE = /(?:^|[\s.,!?'"-])बस(?:$|[\s.,!?'"-])/u;
+
 export function isMenuCommand(
   utterance: string,
   options?: { allowPodhum?: boolean },
@@ -392,8 +394,61 @@ export function isMenuCommand(
   if (!lower) return false;
   if (hasAsciiWord(lower, MENU_ASCII)) return true;
   if (hasSubstring(lower, MENU_INDIC)) return true;
-  if (options?.allowPodhum !== false && lower.includes('போதும்')) return true;
+  if (
+    options?.allowPodhum !== false &&
+    (lower.includes('போதும்') ||
+      hasAsciiWord(lower, ['podhum']) ||
+      HINDI_BAS_RE.test(lower))
+  ) {
+    return true;
+  }
   return false;
+}
+
+const CLOSING_ASCII = [
+  "that's all",
+  'thats all',
+  'nothing else',
+  'nothing',
+  'no thanks',
+  'thank you',
+  'thanks',
+  'goodbye',
+  'bye',
+  'done',
+  'finished',
+  'that is it',
+  "i'm done",
+  'im done',
+  'dhanyavad',
+  'shukriya',
+  'nandri',
+  'podhum',
+];
+
+const CLOSING_INDIC = [
+  'போதும்',
+  'ஒன்றுமில்லை',
+  'ஒண்ணும் இல்ல',
+  'நன்றி',
+  'வேறு எதுவும் இல்லை',
+  'இவ்வளவுதான்',
+  'धन्यवाद',
+  'शुक्रिया',
+  'बस इतना ही',
+  'कुछ नहीं',
+  'और कुछ नहीं',
+  'ठीक है बस',
+];
+
+export function isClosingPhrase(utterance: string): boolean {
+  const lower = utterance.replace(/[’‘]/g, "'").toLowerCase().trim();
+  if (!lower) return false;
+  return (
+    hasAsciiWord(lower, CLOSING_ASCII) ||
+    hasSubstring(lower, CLOSING_INDIC) ||
+    HINDI_BAS_RE.test(lower)
+  );
 }
 
 export interface DetectIntentOptions {
@@ -505,6 +560,8 @@ const TANGLISH_MARKERS = [
   'pugar',
   'pugaar',
   'irundhu',
+  'nandri',
+  'podhum',
 ];
 
 const HINGLISH_MARKERS = [
@@ -550,6 +607,8 @@ const HINGLISH_MARKERS = [
   'shikaayat',
   'wapas',
   'peeche',
+  'dhanyavad',
+  'shukriya',
 ];
 
 /**

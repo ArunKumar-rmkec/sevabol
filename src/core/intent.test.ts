@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { detectIntent, detectSpokenLang, isMenuCommand } from './intent';
+import { detectIntent, detectSpokenLang, isClosingPhrase, isMenuCommand } from './intent';
 
 describe('detectIntent', () => {
   it('detects English intents accurately', () => {
@@ -156,7 +156,55 @@ describe('isMenuCommand', () => {
     }
 
     expect(isMenuCommand('போதும்', { allowPodhum: false })).toBe(false);
+    expect(isMenuCommand('बस', { allowPodhum: false })).toBe(false);
+    expect(isMenuCommand('बस')).toBe(true);
     expect(isMenuCommand('yes')).toBe(false);
     expect(isMenuCommand('Anna Nagar')).toBe(false);
+  });
+});
+
+describe('isClosingPhrase', () => {
+  it('recognizes English, Tamil, Hindi, Tanglish, and Hinglish closing phrases without misreading as flow intents', () => {
+    const closings = [
+      "that's all",
+      'thats all',
+      'nothing',
+      'nothing else',
+      'no thanks',
+      'thank you',
+      'thanks',
+      'bye',
+      'goodbye',
+      'done',
+      'finished',
+      'that is it',
+      "I'm done",
+      'போதும்',
+      'ஒன்றுமில்லை',
+      'ஒண்ணும் இல்ல',
+      'நன்றி',
+      'வேறு எதுவும் இல்லை',
+      'இவ்வளவுதான்',
+      'धन्यवाद',
+      'शुक्रिया',
+      'बस',
+      'बस इतना ही',
+      'कुछ नहीं',
+      'और कुछ नहीं',
+      'ठीक है बस',
+      'dhanyavad',
+      'shukriya',
+      'nandri',
+      'podhum',
+    ];
+
+    for (const phrase of closings) {
+      expect(isClosingPhrase(phrase), phrase).toBe(true);
+      const intent = detectIntent(phrase);
+      expect(
+        ['bill_status', 'bill_pay', 'certificate_status', 'complaint'],
+        `${phrase} should not map to a flow intent`,
+      ).not.toContain(intent);
+    }
   });
 });
