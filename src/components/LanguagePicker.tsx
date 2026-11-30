@@ -62,10 +62,12 @@ export function LanguagePicker({
   const [demoText, setDemoText] = useState('');
   const [demoHint, setDemoHint] = useState('');
   const [pickerError, setPickerError] = useState<MicErrorCode | null>(null);
+  const [needsAudioUnlock, setNeedsAudioUnlock] = useState(false);
   const [retryToken, setRetryToken] = useState(0);
 
   const attemptRef = useRef(0);
   const disposedRef = useRef(false);
+  const firstSpeakCheckedRef = useRef(false);
   const cancelSpeechRef = useRef<(() => void) | null>(null);
   const cancelBeepRef = useRef<(() => void) | null>(null);
   const stopListenRef = useRef<(() => void) | null>(null);
@@ -96,6 +98,155 @@ export function LanguagePicker({
     [cleanupVoice],
   );
 
+  const startPromptRound = useCallback(() => {
+    if (disposedRef.current) return;
+
+    const detectBlocked = !isDemoMode && !firstSpeakCheckedRef.current;
+    firstSpeakCheckedRef.current = true;
+
+    cancelSpeechRef.current = speakMultilingualPrompt({
+      detectBlocked,
+      onBlocked: () => {
+        cancelSpeechRef.current = null;
+        if (!disposedRef.current) {
+          setVoicePhase('idle');
+          setNeedsAudioUnlock(true);
+        }
+      },
+      onStart: () => {
+        if (!disposedRef.current) {
+          setVoicePhase('speaking');
+        }
+      },
+      onDone: () => {
+        cancelSpeechRef.current = null;
+        if (disposedRef.current) return;
+
+        if (!isSpeechRecognitionSupported()) {
+          setVoicePhase('idle');
+          if (!isDemoMode) {
+            setPickerError('unsupported');
+          }
+          return;
+        }
+
+        let beepCancelled = false;
+        const beep = playListenBeep(150);
+        cancelBeepRef.current = () => {
+          beepCancelled = true;
+          beep.cancel();
+        };
+
+        void beep.promise.then(() => {
+          if (beepCancelled || disposedRef.current) return;
+          cancelBeepRef.current = null;
+
+          if (!isSpeechRecognitionSupported()) {
+            setVoicePhase('idle');
+            return;
+          }
+
+          setVoicePhase('listening');
+          let roundSettled = false;
+
+          const retryOrLeave = () => {
+            if (roundSettled || disposedRef.current) return;
+            roundSettled = true;
+            if (silenceTimerRef.current !== null) {
+              window.clearTimeout(silenceTimerRef.current);
+              silenceTimerRef.current = null;
+            }
+            stopListenRef.current?.();
+            stopListenRef.current = null;
+            setVoicePhase('idle');
+
+            if (attemptRef.current === 0) {
+              attemptRef.current = 1;
+              startPromptRound();
+            }
+          };
+
+          silenceTimerRef.current = window.setTimeout(retryOrLeave, PICKER_SILENCE_MS);
+
+          let savedLang: string | null = null;
+          try {
+            savedLang = window.localStorage.getItem('sevabol_lang_v1');
+          } catch {
+            savedLang = null;
+          }
+          const navLang = typeof navigator !== 'undefined' ? navigator.language : null;
+          const initialBcp47 = resolvePickerRecognitionBcp47(savedLang, navLang);
+          const activeBcp47 =
+            attemptRef.current === 0
+              ? initialBcp47
+              : rotatePickerRecognitionBcp47(initialBcp47);
+
+          stopListenRef.current = startListening({
+            lang: bcp47ToLang(activeBcp47),
+            bcp47: activeBcp47,
+            onInterim: (interim) => {
+              if (!disposedRef.current) setHeardText(interim);
+            },
+            onResult: (transcript) => {
+              if (roundSettled || disposedRef.current) return;
+              roundSettled = true;
+              if (silenceTimerRef.current !== null) {
+                window.clearTimeout(silenceTimerRef.current);
+                silenceTimerRef.current = null;
+              }
+              stopListenRef.current = null;
+              setHeardText(transcript);
+
+              const matched = detectLanguageChoice(transcript);
+              if (matched) {
+                chooseLanguage(matched);
+                return;
+              }
+
+              setVoicePhase('idle');
+              if (attemptRef.current === 0) {
+                attemptRef.current = 1;
+                startPromptRound();
+              }
+            },
+            onError: (code) => {
+              if (roundSettled || disposedRef.current) return;
+              roundSettled = true;
+              if (silenceTimerRef.current !== null) {
+                window.clearTimeout(silenceTimerRef.current);
+                silenceTimerRef.current = null;
+              }
+              stopListenRef.current = null;
+              setVoicePhase('idle');
+
+              if (code === 'not-supported') {
+                setPickerError('unsupported');
+                return;
+              }
+              const mapped = mapRecognitionError(code);
+              if (mapped === 'no-speech') {
+                if (attemptRef.current === 0) {
+                  attemptRef.current = 1;
+                  startPromptRound();
+                } else {
+                  setPickerError('no-speech');
+                }
+                return;
+              }
+              setPickerError(mapped);
+            },
+            onEnd: () => {
+              if (!disposedRef.current && !roundSettled) {
+                setVoicePhase('idle');
+              }
+              stopListenRef.current = null;
+            },
+          });
+        });
+      },
+    });
+  }, [chooseLanguage, isDemoMode]);
+
   useEffect(() => {
     disposedRef.current = false;
     attemptRef.current = 0;
@@ -112,151 +263,19 @@ export function LanguagePicker({
       setPickerError('unsupported');
     }
 
-    const startPromptRound = () => {
-      if (disposedRef.current) return;
-
-      cancelSpeechRef.current = speakMultilingualPrompt({
-        onStart: () => {
-          if (!disposedRef.current) {
-            setVoicePhase('speaking');
-          }
-        },
-        onDone: () => {
-          cancelSpeechRef.current = null;
-          if (disposedRef.current) return;
-
-          if (!isSpeechRecognitionSupported()) {
-            setVoicePhase('idle');
-            if (!isDemoMode) {
-              setPickerError('unsupported');
-            }
-            return;
-          }
-
-          let beepCancelled = false;
-          const beep = playListenBeep(150);
-          cancelBeepRef.current = () => {
-            beepCancelled = true;
-            beep.cancel();
-          };
-
-          void beep.promise.then(() => {
-            if (beepCancelled || disposedRef.current) return;
-            cancelBeepRef.current = null;
-
-            if (!isSpeechRecognitionSupported()) {
-              setVoicePhase('idle');
-              return;
-            }
-
-            setVoicePhase('listening');
-            let roundSettled = false;
-
-            const retryOrLeave = () => {
-              if (roundSettled || disposedRef.current) return;
-              roundSettled = true;
-              if (silenceTimerRef.current !== null) {
-                window.clearTimeout(silenceTimerRef.current);
-                silenceTimerRef.current = null;
-              }
-              stopListenRef.current?.();
-              stopListenRef.current = null;
-              setVoicePhase('idle');
-
-              if (attemptRef.current === 0) {
-                attemptRef.current = 1;
-                startPromptRound();
-              }
-            };
-
-            silenceTimerRef.current = window.setTimeout(retryOrLeave, PICKER_SILENCE_MS);
-
-            let savedLang: string | null = null;
-            try {
-              savedLang = window.localStorage.getItem('sevabol_lang_v1');
-            } catch {
-              savedLang = null;
-            }
-            const navLang = typeof navigator !== 'undefined' ? navigator.language : null;
-            const initialBcp47 = resolvePickerRecognitionBcp47(savedLang, navLang);
-            const activeBcp47 =
-              attemptRef.current === 0
-                ? initialBcp47
-                : rotatePickerRecognitionBcp47(initialBcp47);
-
-            stopListenRef.current = startListening({
-              lang: bcp47ToLang(activeBcp47),
-              bcp47: activeBcp47,
-              onInterim: (interim) => {
-                if (!disposedRef.current) setHeardText(interim);
-              },
-              onResult: (transcript) => {
-                if (roundSettled || disposedRef.current) return;
-                roundSettled = true;
-                if (silenceTimerRef.current !== null) {
-                  window.clearTimeout(silenceTimerRef.current);
-                  silenceTimerRef.current = null;
-                }
-                stopListenRef.current = null;
-                setHeardText(transcript);
-
-                const matched = detectLanguageChoice(transcript);
-                if (matched) {
-                  chooseLanguage(matched);
-                  return;
-                }
-
-                setVoicePhase('idle');
-                if (attemptRef.current === 0) {
-                  attemptRef.current = 1;
-                  startPromptRound();
-                }
-              },
-              onError: (code) => {
-                if (roundSettled || disposedRef.current) return;
-                roundSettled = true;
-                if (silenceTimerRef.current !== null) {
-                  window.clearTimeout(silenceTimerRef.current);
-                  silenceTimerRef.current = null;
-                }
-                stopListenRef.current = null;
-                setVoicePhase('idle');
-
-                if (code === 'not-supported') {
-                  setPickerError('unsupported');
-                  return;
-                }
-                const mapped = mapRecognitionError(code);
-                if (mapped === 'no-speech') {
-                  if (attemptRef.current === 0) {
-                    attemptRef.current = 1;
-                    startPromptRound();
-                  } else {
-                    setPickerError('no-speech');
-                  }
-                  return;
-                }
-                setPickerError(mapped);
-              },
-              onEnd: () => {
-                if (!disposedRef.current && !roundSettled) {
-                  setVoicePhase('idle');
-                }
-                stopListenRef.current = null;
-              },
-            });
-          });
-        },
-      });
-    };
-
     startPromptRound();
 
     return () => {
       disposedRef.current = true;
       cleanupVoice();
     };
-  }, [chooseLanguage, cleanupVoice, handsFree, isDemoMode, retryToken]);
+  }, [cleanupVoice, handsFree, isDemoMode, retryToken, startPromptRound]);
+
+  const handleTapToStart = () => {
+    setNeedsAudioUnlock(false);
+    firstSpeakCheckedRef.current = true;
+    startPromptRound();
+  };
 
   const handleDemoSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -313,6 +332,23 @@ export function LanguagePicker({
           <p className="picker-heard" data-testid="picker-heard">
             {heardText}
           </p>
+        )}
+
+        {!isDemoMode && needsAudioUnlock && (
+          <button
+            type="button"
+            className="tap-to-start-btn"
+            data-testid="tap-to-start"
+            aria-label="தொடங்க தட்டவும் / शुरू करने के लिए छुएं / Tap to start"
+            onClick={handleTapToStart}
+          >
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+              <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+              <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+            </svg>
+            <span>தொடங்க தட்டவும் • शुरू करने के लिए छुएं • Tap to start</span>
+          </button>
         )}
 
         {pickerError && (

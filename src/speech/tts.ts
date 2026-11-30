@@ -128,6 +128,24 @@ export function speakText(
   }
 }
 
+export interface SpeakReplyCallbacks {
+  onStart?: () => void;
+  onDone?: () => void;
+  detectBlocked?: boolean;
+  onBlocked?: () => void;
+}
+
+const FIRST_SPEAK_BLOCK_MS = 1500;
+
+function isUserActivationInactive(): boolean {
+  if (typeof navigator === 'undefined') return true;
+  const nav = navigator as Navigator & { userActivation?: { hasBeenActive: boolean } };
+  if (nav.userActivation && typeof nav.userActivation.hasBeenActive === 'boolean') {
+    return !nav.userActivation.hasBeenActive;
+  }
+  return true;
+}
+
 /**
  * Speaks `text` in `lang` and invokes `onDone` when utterance `onend`/`onerror` fires
  * (with a generous safety timeout if `onend` never arrives). When no voice exists or
@@ -137,7 +155,7 @@ export function speakText(
 export function speakForReply(
   text: string,
   lang: Lang,
-  callbacks?: { onStart?: () => void; onDone?: () => void },
+  callbacks?: SpeakReplyCallbacks,
 ): () => void {
   const trimmed = text.trim();
   if (!trimmed) {
@@ -147,7 +165,9 @@ export function speakForReply(
 
   let settled = false;
   let ttsActive = false;
+  let utteranceStarted = false;
   let fallbackTimer: number | null = null;
+  let blockTimer: number | null = null;
   const readingDelay = computeReadingDelayMs(trimmed);
 
   const clearFallback = () => {
@@ -157,18 +177,36 @@ export function speakForReply(
     }
   };
 
+  const clearBlockTimer = () => {
+    if (blockTimer !== null) {
+      window.clearTimeout(blockTimer);
+      blockTimer = null;
+    }
+  };
+
   const finish = () => {
     if (settled) return;
     settled = true;
     ttsActive = false;
     clearFallback();
+    clearBlockTimer();
     callbacks?.onDone?.();
+  };
+
+  const handleBlocked = () => {
+    if (settled || !callbacks?.onBlocked) return;
+    settled = true;
+    ttsActive = false;
+    clearFallback();
+    clearBlockTimer();
+    callbacks.onBlocked();
   };
 
   const cancel = () => {
     if (settled) return;
     settled = true;
     clearFallback();
+    clearBlockTimer();
     if (ttsActive) {
       ttsActive = false;
       stopSpeaking();
@@ -198,22 +236,44 @@ export function speakForReply(
     }
     utterance.rate = 0.95;
     utterance.onstart = () => {
+      utteranceStarted = true;
+      clearBlockTimer();
       if (!settled) callbacks?.onStart?.();
     };
     utterance.onend = finish;
-    utterance.onerror = finish;
+    utterance.onerror = () => {
+      if (!utteranceStarted && callbacks?.detectBlocked && callbacks?.onBlocked) {
+        handleBlocked();
+        return;
+      }
+      finish();
+    };
 
     // Signal speaking immediately so UI/tap-to-interrupt works even if `onstart` is delayed/silent
     callbacks?.onStart?.();
 
     fallbackTimer = window.setTimeout(finish, computeSafetyTimeoutMs(trimmed));
 
+    if (callbacks?.detectBlocked && callbacks?.onBlocked) {
+      blockTimer = window.setTimeout(() => {
+        if (!settled && !utteranceStarted && isUserActivationInactive()) {
+          stopSpeaking();
+          handleBlocked();
+        }
+      }, FIRST_SPEAK_BLOCK_MS);
+    }
+
     ttsActive = true;
     window.speechSynthesis.speak(utterance);
   } catch {
     ttsActive = false;
     clearFallback();
-    fallbackTimer = window.setTimeout(finish, readingDelay);
+    clearBlockTimer();
+    if (callbacks?.detectBlocked && callbacks?.onBlocked) {
+      handleBlocked();
+    } else {
+      fallbackTimer = window.setTimeout(finish, readingDelay);
+    }
   }
 
   return cancel;
@@ -231,13 +291,12 @@ const PICKER_SEGMENTS: Array<{ text: string; lang: Lang }> = [
  * waiting for `onend`/`onerror` with a generous safety timeout when TTS is active,
  * or falling back to reading delay if TTS voices are unavailable.
  */
-export function speakMultilingualPrompt(callbacks?: {
-  onStart?: () => void;
-  onDone?: () => void;
-}): () => void {
+export function speakMultilingualPrompt(callbacks?: SpeakReplyCallbacks): () => void {
   let settled = false;
   let ttsActive = false;
+  let utteranceStarted = false;
   let timerId: number | null = null;
+  let blockTimer: number | null = null;
 
   const clearTimer = () => {
     if (timerId !== null) {
@@ -246,18 +305,36 @@ export function speakMultilingualPrompt(callbacks?: {
     }
   };
 
+  const clearBlockTimer = () => {
+    if (blockTimer !== null) {
+      window.clearTimeout(blockTimer);
+      blockTimer = null;
+    }
+  };
+
   const finish = () => {
     if (settled) return;
     settled = true;
     ttsActive = false;
     clearTimer();
+    clearBlockTimer();
     callbacks?.onDone?.();
+  };
+
+  const handleBlocked = () => {
+    if (settled || !callbacks?.onBlocked) return;
+    settled = true;
+    ttsActive = false;
+    clearTimer();
+    clearBlockTimer();
+    callbacks.onBlocked();
   };
 
   const cancel = () => {
     if (settled) return;
     settled = true;
     clearTimer();
+    clearBlockTimer();
     if (ttsActive) {
       ttsActive = false;
       stopSpeaking();
@@ -275,6 +352,17 @@ export function speakMultilingualPrompt(callbacks?: {
   const hasIndicVoice =
     voices.length > 0 &&
     (findVoiceForLang('ta') !== null || findVoiceForLang('hi') !== null);
+
+  const armBlockTimer = () => {
+    if (callbacks?.detectBlocked && callbacks?.onBlocked) {
+      blockTimer = window.setTimeout(() => {
+        if (!settled && !utteranceStarted && isUserActivationInactive()) {
+          stopSpeaking();
+          handleBlocked();
+        }
+      }, FIRST_SPEAK_BLOCK_MS);
+    }
+  };
 
   // If voices haven't loaded yet, or only English/no voices exist, speak one clean utterance
   if (voices.length === 0 || !hasIndicVoice) {
@@ -303,19 +391,33 @@ export function speakMultilingualPrompt(callbacks?: {
       }
       utterance.rate = 0.95;
       utterance.onstart = () => {
+        utteranceStarted = true;
+        clearBlockTimer();
         if (!settled) callbacks?.onStart?.();
       };
       utterance.onend = finish;
-      utterance.onerror = finish;
+      utterance.onerror = () => {
+        if (!utteranceStarted && callbacks?.detectBlocked && callbacks?.onBlocked) {
+          handleBlocked();
+          return;
+        }
+        finish();
+      };
 
       callbacks?.onStart?.();
       timerId = window.setTimeout(finish, computeSafetyTimeoutMs(promptText));
+      armBlockTimer();
       ttsActive = true;
       window.speechSynthesis.speak(utterance);
     } catch {
       ttsActive = false;
       clearTimer();
-      timerId = window.setTimeout(finish, delay);
+      clearBlockTimer();
+      if (callbacks?.detectBlocked && callbacks?.onBlocked) {
+        handleBlocked();
+      } else {
+        timerId = window.setTimeout(finish, delay);
+      }
     }
 
     return cancel;
@@ -355,19 +457,40 @@ export function speakMultilingualPrompt(callbacks?: {
         speakSegment(index + 1);
       };
 
+      utterance.onstart = () => {
+        utteranceStarted = true;
+        clearBlockTimer();
+      };
       utterance.onend = advance;
-      utterance.onerror = advance;
+      utterance.onerror = () => {
+        if (
+          index === 0 &&
+          !utteranceStarted &&
+          callbacks?.detectBlocked &&
+          callbacks?.onBlocked
+        ) {
+          handleBlocked();
+          return;
+        }
+        advance();
+      };
       timerId = window.setTimeout(advance, computeSafetyTimeoutMs(seg.text));
 
       if (index === 0) {
         callbacks?.onStart?.();
+        armBlockTimer();
       }
       ttsActive = true;
       window.speechSynthesis.speak(utterance);
     } catch {
       ttsActive = false;
       clearTimer();
-      speakSegment(index + 1);
+      clearBlockTimer();
+      if (index === 0 && callbacks?.detectBlocked && callbacks?.onBlocked) {
+        handleBlocked();
+      } else {
+        speakSegment(index + 1);
+      }
     }
   };
 

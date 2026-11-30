@@ -7,6 +7,7 @@ export type ScriptedSpeechStep =
 export interface InstallSpeechMockOptions {
   supported?: boolean;
   speakDurationMs?: number;
+  failFirstSpeak?: boolean;
   script?: ScriptedSpeechStep[];
 }
 
@@ -17,11 +18,17 @@ export async function installSpeechMock(
   const {
     supported = true,
     speakDurationMs = 200,
+    failFirstSpeak = false,
     script = [],
   } = options;
 
   await page.addInitScript(
-    ({ supported: isSupported, speakDurationMs: speakMs, script: initialScript }) => {
+    ({
+      supported: isSupported,
+      speakDurationMs: speakMs,
+      failFirstSpeak: blockFirst,
+      script: initialScript,
+    }) => {
       type RecInstance = {
         lang: string;
         continuous: boolean;
@@ -38,6 +45,7 @@ export async function installSpeechMock(
 
       let activeRec: RecInstance | null = null;
       let activeUtteranceToken = 0;
+      let shouldBlockNextSpeak = blockFirst;
 
       const state = {
         startCount: 0,
@@ -103,12 +111,22 @@ export async function installSpeechMock(
           lang?: string;
           onstart?: () => void;
           onend?: () => void;
+          onerror?: () => void;
         }) => {
           const token = ++activeUtteranceToken;
           state.spoken.push({
             text: utterance.text ?? '',
             lang: utterance.lang ?? '',
           });
+          if (shouldBlockNextSpeak) {
+            shouldBlockNextSpeak = false;
+            synthMock.speaking = false;
+            window.setTimeout(() => {
+              if (token !== activeUtteranceToken) return;
+              utterance.onerror?.();
+            }, 0);
+            return;
+          }
           synthMock.speaking = true;
           window.setTimeout(() => {
             if (token !== activeUtteranceToken) return;
@@ -220,6 +238,6 @@ export async function installSpeechMock(
         value: FakeSpeechRecognition,
       });
     },
-    { supported, speakDurationMs, script },
+    { supported, speakDurationMs, failFirstSpeak, script },
   );
 }

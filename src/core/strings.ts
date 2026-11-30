@@ -122,6 +122,7 @@ export interface LanguageStrings {
     resetDemo: string;
     areaPickerTitle: string;
     demoSampleHint: string;
+    tapToStart: string;
   };
 }
 
@@ -419,6 +420,7 @@ export const STRINGS: Record<Lang, LanguageStrings> = {
       resetDemo: 'Reset demo',
       areaPickerTitle: 'Select your area',
       demoSampleHint: 'Demo bills: 041234567890, 012233445566 • Cert: 20260101 / 9840123456',
+      tapToStart: 'Tap to start',
     },
   },
   ta: {
@@ -556,6 +558,7 @@ export const STRINGS: Record<Lang, LanguageStrings> = {
       resetDemo: 'டெமோ மீட்டமை',
       areaPickerTitle: 'பகுதியைத் தேர்ந்தெடுக்கவும்',
       demoSampleHint: 'மாதிரி பில்: 041234567890, 012233445566 • சான்றிதழ்: 20260101 / 9840123456',
+      tapToStart: 'தொடங்க தட்டவும்',
     },
   },
   hi: {
@@ -693,6 +696,7 @@ export const STRINGS: Record<Lang, LanguageStrings> = {
       resetDemo: 'डेमो रीसेट',
       areaPickerTitle: 'अपना इलाका चुनें',
       demoSampleHint: 'डेमो बिल: 041234567890, 012233445566 • प्रमाणपत्र: 20260101 / 9840123456',
+      tapToStart: 'शुरू करने के लिए छुएं',
     },
   },
 };

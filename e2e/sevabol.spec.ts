@@ -557,4 +557,40 @@ test.describe('SevaBol V2 E2E flows', () => {
     await page.getByTestId('demo-send').click();
     await expect(page.getByTestId('complaint-card')).toContainText('Anna Nagar');
   });
+
+  test('(m) first-launch audio unlock shows tap-to-start on speak error and unlocks hands-free on click', async ({
+    page,
+  }) => {
+    await installSpeechMock(page, {
+      speakDurationMs: 200,
+      failFirstSpeak: true,
+    });
+    await page.addInitScript(() => {
+      window.localStorage.setItem('sevabol_lang_v1', 'ta');
+    });
+
+    await page.goto('./');
+
+    const tapBtn = page.getByTestId('tap-to-start');
+    await expect(tapBtn).toBeVisible();
+    await expect(tapBtn).toContainText('தொடங்க தட்டவும்');
+
+    // Mic stays idle until user taps to start
+    const mic = page.getByTestId('mic-button');
+    await expect(mic).toHaveAttribute('data-state', 'idle');
+
+    // Tapping unlocks audio, speaks greeting, and resumes hands-free listening
+    await tapBtn.click();
+    await expect(tapBtn).toHaveCount(0);
+    await expect(mic).toHaveAttribute('data-state', 'speaking');
+    await expect(mic).toHaveAttribute('data-state', 'listening');
+
+    // In ?demo=1 mode, tap-to-start must not appear even if speak fails
+    await installSpeechMock(page, {
+      speakDurationMs: 100,
+      failFirstSpeak: true,
+    });
+    await page.goto('./?demo=1');
+    await expect(page.getByTestId('tap-to-start')).toHaveCount(0);
+  });
 });

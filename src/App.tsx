@@ -159,6 +159,7 @@ export function App() {
     lang: Lang;
   } | null>(null);
   const [activeReceipt, setActiveReceipt] = useState<ReceiptInfo | null>(null);
+  const [needsAudioUnlock, setNeedsAudioUnlock] = useState(false);
   const [engineTrace, setEngineTrace] = useState<{
     intent: string;
     digits: string;
@@ -173,6 +174,7 @@ export function App() {
   const consecutiveSilenceRef = useRef(0);
   const expectsAnswerRef = useRef(true);
   const spokenUnsupportedRef = useRef(false);
+  const firstSpeakCheckedRef = useRef(false);
 
   const stateRef = useRef(dialogState);
   stateRef.current = dialogState;
@@ -431,7 +433,17 @@ export function App() {
       stopActiveListening();
       expectsAnswerRef.current = expectsAnswer;
 
+      const detectBlocked = !isDemoMode && !firstSpeakCheckedRef.current;
+      firstSpeakCheckedRef.current = true;
+
       cancelSpeechRef.current = speakForReply(spokenOverride ?? text, lang, {
+        detectBlocked,
+        onBlocked: () => {
+          cancelSpeechRef.current = null;
+          isSpeakingRef.current = false;
+          setIsSpeaking(false);
+          setNeedsAudioUnlock(true);
+        },
         onStart: () => {
           isSpeakingRef.current = true;
           setIsSpeaking(true);
@@ -519,6 +531,7 @@ export function App() {
       if (!cleaned) return;
       stopActiveListening();
       stopAllSpeechAndPending();
+      setNeedsAudioUnlock(false);
       consecutiveSilenceRef.current = 0;
       setMicError((prev) => (prev === 'unsupported' ? prev : null));
       setUserSaid(cleaned);
@@ -545,6 +558,8 @@ export function App() {
   const handleSelectLanguage = (lang: Lang) => {
     stopActiveListening();
     stopAllSpeechAndPending();
+    setNeedsAudioUnlock(false);
+    firstSpeakCheckedRef.current = true;
     consecutiveSilenceRef.current = 0;
     saveLang(lang);
     const current = stateRef.current;
@@ -657,6 +672,7 @@ export function App() {
       stopAllSpeechAndPending();
     }
 
+    setNeedsAudioUnlock(false);
     consecutiveSilenceRef.current = 0;
     setMicError(null);
     beginListening({ withBeep: false });
@@ -686,6 +702,13 @@ export function App() {
     consecutiveSilenceRef.current = 0;
     setMicError(null);
     beginListening({ withBeep: false });
+  };
+
+  const handleTapToStart = () => {
+    setNeedsAudioUnlock(false);
+    firstSpeakCheckedRef.current = true;
+    consecutiveSilenceRef.current = 0;
+    speakReply(STRINGS[activeLang].greeting, activeLang, true);
   };
 
   useEffect(() => {
@@ -953,6 +976,23 @@ export function App() {
           showSampleHint={Boolean(dialogUI.showNotFoundHint)}
           onSelectSample={processUtterance}
         />
+      )}
+
+      {!isDemoMode && needsAudioUnlock && (
+        <button
+          type="button"
+          className="tap-to-start-btn"
+          data-testid="tap-to-start"
+          aria-label={s.ui.tapToStart}
+          onClick={handleTapToStart}
+        >
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+            <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+          </svg>
+          <span>{s.ui.tapToStart}</span>
+        </button>
       )}
 
       <section className="mic-dock">

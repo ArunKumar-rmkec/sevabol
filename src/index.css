@@ -1094,6 +1094,25 @@ body {
   line-height: 1.35;
 }
 
+.tap-to-start-btn {
+  width: 100%;
+  min-height: 56px;
+  padding: 12px 16px;
+  margin-bottom: 12px;
+  border-radius: 16px;
+  border: none;
+  background: var(--accent);
+  color: #031510;
+  font-size: 1.05rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  cursor: pointer;
+  box-shadow: 0 8px 24px rgba(16, 185, 129, 0.3);
+}
+
 /* Form controls do not inherit font by default; keep Tamil/Hindi glyphs on buttons and inputs */
 button,
 input,
