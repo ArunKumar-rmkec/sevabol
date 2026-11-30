@@ -92,6 +92,15 @@ function saveStoredArray<T>(key: string, value: T[]): void {
   }
 }
 
+function removeStoredKey(key: string): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.removeItem(key);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 function loadHandsFree(): boolean {
   if (typeof window === 'undefined') return true;
   try {
@@ -113,11 +122,16 @@ export function App() {
   const [selectedLang, setSelectedLang] = useState<Lang | null>(initialSavedLang);
   const [handsFree, setHandsFree] = useState<boolean>(() => loadHandsFree());
   const [largeText, setLargeText] = useState<boolean>(() => loadLargeText());
-  const [dialogState, setDialogState] = useState<DialogState>(() => ({
-    ...createInitialState(initialSavedLang ?? 'en'),
-    history: loadStoredArray<HistoryItem>(HISTORY_STORAGE_KEY),
-    paidConsumerNumbers: loadStoredArray<string>(PAID_STORAGE_KEY),
-  }));
+  const [dialogState, setDialogState] = useState<DialogState>(() => {
+    if (isDemoMode) {
+      removeStoredKey(PAID_STORAGE_KEY);
+    }
+    return {
+      ...createInitialState(initialSavedLang ?? 'en'),
+      history: loadStoredArray<HistoryItem>(HISTORY_STORAGE_KEY),
+      paidConsumerNumbers: isDemoMode ? [] : loadStoredArray<string>(PAID_STORAGE_KEY),
+    };
+  });
   const [dialogUI, setDialogUI] = useState<DialogUI>({ showKeypad: false });
   const [reply, setReply] = useState(() =>
     initialSavedLang ? STRINGS[initialSavedLang].greeting : '',
@@ -169,11 +183,19 @@ export function App() {
   const sttSupported = isSpeechRecognitionSupported();
 
   useEffect(() => {
-    saveStoredArray(HISTORY_STORAGE_KEY, dialogState.history);
+    if (dialogState.history.length === 0) {
+      removeStoredKey(HISTORY_STORAGE_KEY);
+    } else {
+      saveStoredArray(HISTORY_STORAGE_KEY, dialogState.history);
+    }
   }, [dialogState.history]);
 
   useEffect(() => {
-    saveStoredArray(PAID_STORAGE_KEY, dialogState.paidConsumerNumbers);
+    if (dialogState.paidConsumerNumbers.length === 0) {
+      removeStoredKey(PAID_STORAGE_KEY);
+    } else {
+      saveStoredArray(PAID_STORAGE_KEY, dialogState.paidConsumerNumbers);
+    }
   }, [dialogState.paidConsumerNumbers]);
 
   useEffect(() => {
@@ -561,7 +583,34 @@ export function App() {
   };
 
   const handleClearHistory = () => {
-    setDialogState((prev) => ({ ...prev, history: [] }));
+    removeStoredKey(HISTORY_STORAGE_KEY);
+    removeStoredKey(PAID_STORAGE_KEY);
+    setDialogState((prev) => ({
+      ...prev,
+      history: [],
+      paidConsumerNumbers: [],
+    }));
+  };
+
+  const handleResetDemo = () => {
+    stopActiveListening();
+    stopAllSpeechAndPending();
+    consecutiveSilenceRef.current = 0;
+    removeStoredKey(HISTORY_STORAGE_KEY);
+    removeStoredKey(PAID_STORAGE_KEY);
+    const lang = activeLangRef.current;
+    const greeting = STRINGS[lang].greeting;
+    setDialogState(createInitialState(lang));
+    setDialogUI({ showKeypad: false });
+    setUpiPendingReceipt(null);
+    setPendingSuccessReply(null);
+    setActiveReceipt(null);
+    setUserSaid('');
+    setDemoText('');
+    setEngineTrace({ intent: '—', digits: '' });
+    setReply(greeting);
+    setMicError(!isDemoMode && !isSpeechRecognitionSupported() ? 'unsupported' : null);
+    speakReply(greeting, lang, true);
   };
 
   const handleToggleHandsFree = () => {
@@ -667,6 +716,19 @@ export function App() {
         </div>
 
         <div className="top-controls">
+          {isDemoMode && (
+            <button
+              type="button"
+              data-testid="reset-demo"
+              className="reset-demo-btn"
+              onClick={handleResetDemo}
+              aria-label={s.ui.resetDemo}
+              title={s.ui.resetDemo}
+            >
+              {s.ui.resetDemo}
+            </button>
+          )}
+
           <button
             type="button"
             data-testid="large-text-toggle"

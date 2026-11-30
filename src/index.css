@@ -294,6 +294,24 @@ body {
   color: #031510;
 }
 
+.reset-demo-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.reset-demo-btn:hover {
+  border-color: var(--accent);
+}
+
 .lang-pill {
   padding: 6px 10px;
   border-radius: 999px;
@@ -1034,6 +1052,7 @@ select:focus-visible,
 .large-text .lang-pill,
 .large-text .hf-toggle,
 .large-text .a11y-toggle,
+.large-text .reset-demo-btn,
 .large-text .history-clear-btn,
 .large-text .sample-chip,
 .large-text .mic-error-retry {

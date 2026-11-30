@@ -116,6 +116,7 @@ export interface LanguageStrings {
     pickerButton: string;
     micErrorRetry: string;
     chromeLabel: string;
+    resetDemo: string;
   };
 }
 
@@ -383,6 +384,7 @@ export const STRINGS: Record<Lang, LanguageStrings> = {
       pickerButton: 'Change language',
       micErrorRetry: 'Retry mic',
       chromeLabel: 'Chrome',
+      resetDemo: 'Reset demo',
     },
   },
   ta: {
@@ -512,6 +514,7 @@ export const STRINGS: Record<Lang, LanguageStrings> = {
       pickerButton: 'மொழி மாற்று',
       micErrorRetry: 'மீண்டும் முயல்க',
       chromeLabel: 'Chrome',
+      resetDemo: 'டெமோ மீட்டமை',
     },
   },
   hi: {
@@ -641,6 +644,7 @@ export const STRINGS: Record<Lang, LanguageStrings> = {
       pickerButton: 'भाषा बदलें',
       micErrorRetry: 'फिर कोशिश करें',
       chromeLabel: 'Chrome',
+      resetDemo: 'डेमो रीसेट',
     },
   },
 };

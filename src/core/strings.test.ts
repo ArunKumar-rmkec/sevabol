@@ -37,6 +37,7 @@ describe('mic error mapping and localization', () => {
         expect(STRINGS[lang].ui.largeTextOff.trim().length).toBeGreaterThan(0);
         expect(STRINGS[lang].ui.keypadBackspace.trim().length).toBeGreaterThan(0);
         expect(STRINGS[lang].ui.complaintCardTitle.trim().length).toBeGreaterThan(0);
+        expect(STRINGS[lang].ui.resetDemo.trim().length).toBeGreaterThan(0);
       }
       expect(STRINGS.en.micErrors[code].message).toBeTruthy();
     }

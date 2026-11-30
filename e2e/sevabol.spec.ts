@@ -324,4 +324,87 @@ test.describe('SevaBol V2 E2E flows', () => {
     await page.reload();
     await expect(page.getByTestId('large-text-toggle')).toHaveAttribute('aria-pressed', 'true');
   });
+
+  test('(i) ?demo=1 Reset demo clears history, paid list, cards, and keeps language; Clear history clears paid list', async ({
+    page,
+  }) => {
+    await installSpeechMock(page, { supported: false, speakDurationMs: 40 });
+    await page.addInitScript(() => {
+      window.localStorage.setItem('sevabol_lang_v1', 'en');
+    });
+
+    // Outside ?demo=1, reset-demo must not render
+    await page.goto('./');
+    await expect(page.getByTestId('reset-demo')).toHaveCount(0);
+
+    // Pre-seed sevabol_paid_v1 and open ?demo=1 -> paid list must be cleared on load
+    await page.evaluate(() => {
+      window.localStorage.setItem('sevabol_paid_v1', JSON.stringify(['041234567890']));
+    });
+    await page.goto('./?demo=1');
+    const resetBtn = page.getByTestId('reset-demo');
+    await expect(resetBtn).toBeVisible();
+    await expect(resetBtn).toHaveText('Reset demo');
+    const paidOnLoad = await page.evaluate(() =>
+      window.localStorage.getItem('sevabol_paid_v1'),
+    );
+    expect(paidOnLoad).toBeNull();
+
+    // Pay Ravi Kumar (041234567890)
+    await page.getByTestId('demo-input').fill('pay bill 041234567890');
+    await page.getByTestId('demo-send').click();
+    await page.getByTestId('demo-input').fill('yes');
+    await page.getByTestId('demo-send').click();
+    await page.getByTestId('demo-input').fill('yes');
+    await page.getByTestId('demo-send').click();
+    await page.getByTestId('upi-confirm').click();
+
+    await expect(page.getByTestId('receipt-card')).toBeVisible();
+    await expect(page.getByTestId('history')).toBeVisible();
+    const paidAfterPay = await page.evaluate(() =>
+      window.localStorage.getItem('sevabol_paid_v1'),
+    );
+    expect(paidAfterPay).toContain('041234567890');
+
+    // Click Reset demo -> clears history, paid list, cards, returns to greeting, keeps chosen language
+    await resetBtn.click();
+    await expect(page.getByTestId('receipt-card')).toHaveCount(0);
+    await expect(page.locator('.bill-card')).toHaveCount(0);
+    await expect(page.getByTestId('history')).toHaveCount(0);
+    await expect(page.getByTestId('reply')).toContainText("I'm SevaBol");
+    await expect(page.getByTestId('engine-trace')).toContainText('state: greeting');
+    await expect(page.getByTestId('lang-en')).toHaveAttribute('aria-pressed', 'true');
+    const paidAfterReset = await page.evaluate(() =>
+      window.localStorage.getItem('sevabol_paid_v1'),
+    );
+    expect(paidAfterReset).toBeNull();
+
+    // Check Ravi's bill again -> shows unpaid
+    await page.getByTestId('demo-input').fill('check bill 041234567890');
+    await page.getByTestId('demo-send').click();
+    await page.getByTestId('demo-input').fill('yes');
+    await page.getByTestId('demo-send').click();
+    await expect(page.locator('.bill-card')).toBeVisible();
+    await expect(page.locator('.bill-card')).toContainText('Unpaid');
+    await expect(page.getByTestId('reply')).toContainText('unpaid');
+
+    // Pay again and test Clear history button also clears sevabol_paid_v1
+    await page.getByTestId('demo-input').fill('yes');
+    await page.getByTestId('demo-send').click();
+    await page.getByTestId('upi-confirm').click();
+    await expect(page.getByTestId('receipt-card')).toBeVisible();
+    await page.locator('.history-clear-btn').click();
+    await expect(page.getByTestId('history')).toHaveCount(0);
+    const paidAfterClear = await page.evaluate(() =>
+      window.localStorage.getItem('sevabol_paid_v1'),
+    );
+    expect(paidAfterClear).toBeNull();
+
+    // After Clear history, Ravi shows unpaid again
+    await page.getByTestId('demo-input').fill('check bill 041234567890');
+    await page.getByTestId('demo-send').click();
+    await page.getByTestId('demo-input').fill('yes');
+    await page.getByTestId('demo-send').click();
+    await expect(page.locator('.bill-card')).toContainText('Unpaid');
+  });
 });
