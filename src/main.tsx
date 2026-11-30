@@ -21,8 +21,25 @@ createRoot(document.getElementById('root')!).render(
   </StrictMode>,
 );
 
+const SW_RELOAD_FLAG = 'sevabol_sw_reloaded';
+
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => {
+    const hadController = Boolean(navigator.serviceWorker.controller);
+    let reloading = false;
+
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadController || reloading) return;
+      try {
+        if (window.sessionStorage.getItem(SW_RELOAD_FLAG) === '1') return;
+        window.sessionStorage.setItem(SW_RELOAD_FLAG, '1');
+      } catch {
+        // Ignore sessionStorage errors in restricted contexts
+      }
+      reloading = true;
+      window.location.reload();
+    });
+
     void navigator.serviceWorker
       .register(`${import.meta.env.BASE_URL}sw.js`)
       .catch(() => {

@@ -27,7 +27,7 @@ test.describe('PWA offline & manifest checks', () => {
       const res = await fetch('./sw.js');
       return res.text();
     });
-    expect(swSource).toContain("CACHE_VERSION = 'sevabol-v3-");
+    expect(swSource).toContain("CACHE_VERSION = 'sevabol-v4-");
     const buildAssetsMatch = swSource.match(/const BUILD_ASSETS = (\[.*?\]);/);
     expect(buildAssetsMatch).not.toBeNull();
     const precachedBuildAssets = JSON.parse(buildAssetsMatch![1]) as string[];
@@ -37,18 +37,24 @@ test.describe('PWA offline & manifest checks', () => {
     expect(precachedBuildAssets.some((a) => /\.(?:woff2?|woff)$/i.test(a))).toBe(false);
 
     // Verify cache contains app shell + only runtime-used fonts (far fewer than all 112 font files)
+    // and never runtime-caches navigation URLs with query strings (e.g. ?demo=1)
     const cachedInfo = await page.evaluate(async () => {
       const keys = await caches.keys();
-      const v3Key = keys.find((k) => k.startsWith('sevabol-v3-'));
-      if (!v3Key) return { v3Key: null, urls: [] as string[] };
-      const cache = await caches.open(v3Key);
+      const v4Key = keys.find((k) => k.startsWith('sevabol-v4-'));
+      if (!v4Key) return { v4Key: null, urls: [] as string[], searches: [] as string[] };
+      const cache = await caches.open(v4Key);
       const reqs = await cache.keys();
-      return { v3Key, urls: reqs.map((r) => new URL(r.url).pathname) };
+      return {
+        v4Key,
+        urls: reqs.map((r) => new URL(r.url).pathname),
+        searches: reqs.map((r) => new URL(r.url).search).filter(Boolean),
+      };
     });
     const pagePathname = new URL(page.url()).pathname;
     const basePath = pagePathname.endsWith('/') ? pagePathname : `${pagePathname}/`;
 
-    expect(cachedInfo.v3Key).not.toBeNull();
+    expect(cachedInfo.v4Key).not.toBeNull();
+    expect(cachedInfo.searches).toEqual([]);
     expect(cachedInfo.urls).toContain(`${basePath}index.html`);
     expect(cachedInfo.urls).toContain(`${basePath}manifest.webmanifest`);
     expect(cachedInfo.urls).toContain(`${basePath}icons/icon-192.png`);

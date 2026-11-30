@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'sevabol-v3-20261128';
+const CACHE_VERSION = 'sevabol-v4-20261130';
 const BASE_PATH = '/sevabol/';
 
 const APP_SHELL_ASSETS = [
@@ -23,11 +23,34 @@ function isFontAsset(url) {
   );
 }
 
+function isShellOrNavigation(request, url) {
+  if (request.mode === 'navigate') return true;
+  return (
+    url.pathname === BASE_PATH ||
+    url.pathname === `${BASE_PATH}index.html` ||
+    url.pathname === `${BASE_PATH}manifest.webmanifest`
+  );
+}
+
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
       .open(CACHE_VERSION)
-      .then((cache) => cache.addAll(PRECACHE_URLS))
+      .then(async (cache) => {
+        await Promise.all(
+          PRECACHE_URLS.map(async (url) => {
+            const isShell = APP_SHELL_ASSETS.includes(url);
+            const req = isShell
+              ? new Request(url, { cache: 'no-store' })
+              : new Request(url);
+            const res = await fetch(req);
+            if (!res.ok) {
+              throw new Error(`Failed to precache ${url}: ${res.status}`);
+            }
+            await cache.put(url, res);
+          }),
+        );
+      })
       .then(() => self.skipWaiting()),
   );
 });
@@ -55,6 +78,37 @@ self.addEventListener('fetch', (event) => {
   // Never cache or intercept cross-origin requests
   if (url.origin !== self.location.origin) return;
 
+  // Network-first for navigations and app shell (index.html, manifest)
+  if (isShellOrNavigation(request, url)) {
+    event.respondWith(
+      (async () => {
+        try {
+          const response = await fetch(new Request(url.href, { cache: 'no-store' }));
+          if (response && response.ok && response.type === 'basic' && !url.search) {
+            const copy = response.clone();
+            const cache = await caches.open(CACHE_VERSION);
+            await cache.put(request, copy);
+          }
+          return response;
+        } catch {
+          if (request.mode === 'navigate' || url.pathname === BASE_PATH || url.pathname === `${BASE_PATH}index.html`) {
+            return (
+              (await caches.match(`${BASE_PATH}index.html`, { ignoreSearch: true })) ||
+              (await caches.match(BASE_PATH, { ignoreSearch: true })) ||
+              Response.error()
+            );
+          }
+          return (
+            (await caches.match(request, { ignoreSearch: true })) ||
+            Response.error()
+          );
+        }
+      })(),
+    );
+    return;
+  }
+
+  // Cache-first for hashed /assets/ and remaining same-origin static files
   event.respondWith(
     caches.match(request).then(async (cached) => {
       if (cached) return cached;
@@ -65,6 +119,7 @@ self.addEventListener('fetch', (event) => {
           response &&
           response.ok &&
           response.type === 'basic' &&
+          !url.search &&
           (isFontAsset(url) || url.pathname.startsWith(BASE_PATH))
         ) {
           const copy = response.clone();
@@ -73,13 +128,6 @@ self.addEventListener('fetch', (event) => {
         }
         return response;
       } catch {
-        if (request.mode === 'navigate') {
-          return (
-            (await caches.match(`${BASE_PATH}index.html`)) ||
-            (await caches.match(BASE_PATH)) ||
-            Response.error()
-          );
-        }
         const ignoreSearchMatch = await caches.match(request, { ignoreSearch: true });
         return ignoreSearchMatch || Response.error();
       }
