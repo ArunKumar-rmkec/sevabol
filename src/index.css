@@ -19,8 +19,13 @@
   box-sizing: border-box;
 }
 
+html,
 body {
   margin: 0;
+  overflow-x: hidden;
+}
+
+body {
   font-family: 'Noto Sans', 'Noto Sans Tamil', 'Noto Sans Devanagari', system-ui,
     -apple-system, 'Segoe UI', Roboto, sans-serif;
   background: radial-gradient(circle at top, #132241 0%, var(--bg) 65%);
@@ -29,6 +34,7 @@ body {
 }
 
 .app-shell {
+  width: 100%;
   max-width: 480px;
   min-height: 100dvh;
   margin: 0 auto;
@@ -135,7 +141,9 @@ body {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 6px 8px;
+  min-width: 40px;
+  min-height: 40px;
+  padding: 6px 10px;
 }
 
 .lang-grid {
@@ -205,15 +213,18 @@ body {
 /* Main Screen Top Bar */
 .top-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
+  width: 100%;
 }
 
 .top-brand {
   display: flex;
   align-items: center;
   gap: 10px;
+  min-width: 0;
 }
 
 .brand-dot {
@@ -238,22 +249,28 @@ body {
 
 .lang-pills {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
+  max-width: 100%;
 }
 
 .top-controls {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   flex-wrap: wrap;
   justify-content: flex-end;
+  max-width: 100%;
 }
 
 .hf-toggle {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 5px;
-  padding: 5px 10px;
+  min-width: 40px;
+  min-height: 40px;
+  padding: 6px 10px;
   border-radius: 999px;
   border: 1px solid var(--border);
   background: var(--surface);
@@ -278,7 +295,9 @@ body {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 5px 10px;
+  min-width: 40px;
+  min-height: 40px;
+  padding: 6px 10px;
   border-radius: 999px;
   border: 1px solid var(--border);
   background: var(--surface);
@@ -298,7 +317,8 @@ body {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 5px 10px;
+  min-height: 40px;
+  padding: 6px 10px;
   border-radius: 999px;
   border: 1px solid var(--border);
   background: var(--surface);
@@ -313,6 +333,10 @@ body {
 }
 
 .lang-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
   padding: 6px 10px;
   border-radius: 999px;
   border: 1px solid var(--border);
@@ -478,8 +502,8 @@ body {
 }
 
 .replay-btn {
-  width: 38px;
-  height: 38px;
+  width: 40px;
+  height: 40px;
   border-radius: 999px;
   border: 1px solid var(--border);
   background: var(--surface-alt);
@@ -487,6 +511,7 @@ body {
   display: grid;
   place-items: center;
   cursor: pointer;
+  flex-shrink: 0;
 }
 
 .replay-btn-active {
@@ -640,10 +665,13 @@ body {
 .demo-bar {
   display: flex;
   gap: 8px;
+  width: 100%;
+  max-width: 100%;
 }
 
 .demo-input {
-  flex: 1;
+  flex: 1 1 0%;
+  min-width: 0;
   height: 46px;
   padding: 0 14px;
   border-radius: 12px;
@@ -658,7 +686,8 @@ body {
 }
 
 .demo-send {
-  height: 46px;
+  flex-shrink: 0;
+  min-height: 46px;
   padding: 0 16px;
   border-radius: 12px;
   border: none;
@@ -1004,7 +1033,8 @@ body {
 }
 
 .sample-chip {
-  padding: 5px 10px;
+  min-height: 40px;
+  padding: 6px 10px;
   border-radius: 999px;
   border: 1px solid var(--border);
   background: var(--surface-alt);
@@ -1012,6 +1042,9 @@ body {
   font-size: 0.78rem;
   font-weight: 700;
   cursor: pointer;
+  max-width: 100%;
+  white-space: normal;
+  text-align: left;
 }
 
 .sample-chip:hover {
@@ -1089,4 +1122,46 @@ select:focus-visible,
 
 .large-text .lang-sample {
   font-size: 1.14rem;
+}
+
+/* Responsive layout adjustments for narrow mobile viewports (320px-420px) */
+@media (max-width: 420px) {
+  .top-brand {
+    flex: 1 1 100%;
+  }
+
+  .top-controls {
+    width: 100%;
+    justify-content: flex-start;
+  }
+}
+
+@media (max-width: 400px) {
+  .app-shell {
+    padding: 12px 12px 24px;
+  }
+
+  .hf-toggle-label {
+    display: none;
+  }
+
+  .demo-input {
+    padding: 0 10px;
+  }
+
+  .demo-send {
+    padding: 0 12px;
+  }
+
+  .large-text .lang-pill,
+  .large-text .a11y-toggle,
+  .large-text .reset-demo-btn,
+  .large-text .sample-chip {
+    padding: 6px 10px;
+  }
+
+  .large-text .demo-input,
+  .large-text .demo-send {
+    font-size: 1.08rem;
+  }
 }

@@ -780,7 +780,7 @@ export function App() {
                 </>
               )}
             </svg>
-            <span>{s.ui.handsFreeLabel}</span>
+            <span className="hf-toggle-label">{s.ui.handsFreeLabel}</span>
           </button>
 
           <div className="lang-pills" role="group" aria-label={s.ui.changeLang}>

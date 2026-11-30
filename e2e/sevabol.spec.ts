@@ -441,4 +441,91 @@ test.describe('SevaBol V2 E2E flows', () => {
     );
     expect(startedLangs[startedLangs.length - 1]).toBe('hi-IN');
   });
+
+  test('(k) no horizontal overflow across 320/360/390 x ta/hi/en x large-text on/off x demo on/off', async ({
+    page,
+  }) => {
+    await installSpeechMock(page, { supported: true, speakDurationMs: 40 });
+    await page.addInitScript(() => {
+      window.localStorage.setItem('sevabol_lang_v1', 'en');
+    });
+
+    const widths = [320, 360, 390] as const;
+    const langs = ['ta', 'hi', 'en'] as const;
+
+    for (const demo of [false, true]) {
+      await page.goto(demo ? './?demo=1' : './');
+      await expect(page.getByTestId('reply')).toBeVisible();
+
+      for (const large of [false, true]) {
+        const toggle = page.getByTestId('large-text-toggle');
+        const currentLarge = (await toggle.getAttribute('aria-pressed')) === 'true';
+        if (currentLarge !== large) {
+          await toggle.click();
+        }
+        await expect(toggle).toHaveAttribute('aria-pressed', large ? 'true' : 'false');
+
+        for (const lang of langs) {
+          await page.getByTestId(`lang-${lang}`).click();
+
+          for (const width of widths) {
+            await page.setViewportSize({ width, height: 800 });
+
+            const metrics = await page.evaluate(() => {
+              const doc = document.documentElement;
+              const vw = doc.clientWidth;
+              const overflowing = Array.from(document.querySelectorAll('main *'))
+                .filter((el) => {
+                  const style = getComputedStyle(el);
+                  if (style.display === 'none' || style.visibility === 'hidden') return false;
+                  const rect = el.getBoundingClientRect();
+                  if (rect.width === 0 && rect.height === 0) return false;
+                  return rect.right > vw + 0.5 || rect.left < -0.5;
+                })
+                .map((el) => ({
+                  tag: el.tagName,
+                  cls: el.className,
+                  left: el.getBoundingClientRect().left,
+                  right: el.getBoundingClientRect().right,
+                  vw,
+                }));
+
+              const smallButtons = Array.from(document.querySelectorAll('main button'))
+                .filter((btn) => {
+                  const style = getComputedStyle(btn);
+                  if (style.display === 'none' || style.visibility === 'hidden') return false;
+                  const rect = btn.getBoundingClientRect();
+                  return rect.width > 0 && rect.height > 0 && (rect.height < 39.5 || rect.width < 39.5);
+                })
+                .map((btn) => ({
+                  cls: btn.className,
+                  w: btn.getBoundingClientRect().width,
+                  h: btn.getBoundingClientRect().height,
+                }));
+
+              return {
+                scrollWidth: doc.scrollWidth,
+                clientWidth: vw,
+                overflowing,
+                smallButtons,
+              };
+            });
+
+            expect(
+              metrics.scrollWidth,
+              `scrollWidth <= clientWidth failed for demo=${demo} large=${large} lang=${lang} width=${width}`,
+            ).toBeLessThanOrEqual(metrics.clientWidth);
+            expect(
+              metrics.overflowing,
+              `element overflow for demo=${demo} large=${large} lang=${lang} width=${width}`,
+            ).toEqual([]);
+            expect(
+              metrics.smallButtons,
+              `touch target < 40px for demo=${demo} large=${large} lang=${lang} width=${width}`,
+            ).toEqual([]);
+          }
+        }
+      }
+    }
+  });
 });
