@@ -11,6 +11,25 @@ describe('detectIntent', () => {
     expect(detectIntent('Report a power cut')).toBe('complaint');
     expect(detectIntent('There is no power in my street')).toBe('complaint');
     expect(detectIntent('I want to file a complaint')).toBe('complaint');
+    for (const complaintPhrase of [
+      'current poiduchu',
+      'light poiduchu',
+      'current illa',
+      'current illai',
+      'power poiduchu',
+      'bijli gayi',
+      'bijli gai',
+      'bijli chali gayi',
+      'light gayi',
+      'கரண்ட் போச்சு',
+      'கரண்ட் இல்லை',
+      'மின்சாரம் போச்சு',
+      'बिजली चली गई',
+    ]) {
+      expect(detectIntent(complaintPhrase), complaintPhrase).toBe('complaint');
+    }
+    expect(detectIntent('current bill evvalavu')).toBe('bill_status');
+    expect(detectIntent('my current bill')).toBe('bill_status');
     expect(detectIntent('Yes, that is correct')).toBe('yes');
     expect(detectIntent('No, wrong number')).toBe('no');
     expect(detectIntent("No, don't pay it")).toBe('no');

@@ -7,8 +7,8 @@ import {
   resolveAreaInput,
 } from './complaint';
 import {
+  detectExplicitLanguageRequest,
   detectIntent,
-  detectSpokenLang,
   isClosingPhrase,
   isMenuCommand,
 } from './intent';
@@ -332,19 +332,55 @@ function trySwitchFlow(
   });
 }
 
+function resolveTurnLang(
+  state: DialogState,
+  trimmed: string,
+  lang: Lang,
+): { effectiveLang: Lang; pureLangSwitch: boolean } {
+  const explicit = detectExplicitLanguageRequest(trimmed);
+  if (explicit) {
+    return { effectiveLang: explicit.lang, pureLangSwitch: explicit.pure };
+  }
+
+  if (state.step === 'greeting' || state.step === 'anything_else') {
+    const hasTamilScript = /[\u0B80-\u0BFF]/.test(trimmed);
+    const hasDevanagariScript = /[\u0900-\u097F]/.test(trimmed);
+    if (hasTamilScript || hasDevanagariScript) {
+      const intent = detectIntent(trimmed);
+      const isFlowUtterance =
+        intent === 'bill_status' ||
+        intent === 'bill_pay' ||
+        intent === 'certificate_status' ||
+        intent === 'complaint';
+      if (isFlowUtterance && !isClosingPhrase(trimmed)) {
+        return {
+          effectiveLang: hasTamilScript ? 'ta' : 'hi',
+          pureLangSwitch: false,
+        };
+      }
+    }
+  }
+
+  return { effectiveLang: lang, pureLangSwitch: false };
+}
+
 export function stepDialog(
   state: DialogState,
   utterance: string,
   lang: Lang,
 ): DialogResult {
   const trimmed = utterance.trim();
-  const effectiveLang = detectSpokenLang(trimmed, lang);
+  const { effectiveLang, pureLangSwitch } = resolveTurnLang(state, trimmed, lang);
   const s = STRINGS[effectiveLang];
 
   const baseState: DialogState = {
     ...state,
     lang: effectiveLang,
   };
+
+  if (pureLangSwitch) {
+    return repromptForStep(baseState, effectiveLang);
+  }
 
   if (
     baseState.step !== 'greeting' &&

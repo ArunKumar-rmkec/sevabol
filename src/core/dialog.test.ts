@@ -888,3 +888,76 @@ describe('closings at anything_else and greeting', () => {
     expect(hiMenu.expectsAnswer).toBe(true);
   });
 });
+
+describe('language flip safeguards (C1)', () => {
+  it('does not flip language on romanized haan/aama/ji or yes/no/digits/area words', () => {
+    let state = createInitialState('en');
+    state = stepDialog(state, 'check bill 041234567890', 'en').state;
+    expect(state.step).toBe('confirm_consumer_number');
+
+    // Romanized Hindi/Tamil yes words must not flip 'en' to 'hi' or 'ta'
+    const c1 = stepDialog(state, 'haan', 'en');
+    expect(c1.state.lang).toBe('en');
+    expect(c1.state.step).toBe('confirm_payment');
+    expect(c1.reply).toContain('640');
+
+    const c2 = stepDialog(c1.state, 'aama', 'en');
+    expect(c2.state.lang).toBe('en');
+    expect(c2.ui.showUpiModal).toBe(true);
+    expect(c2.reply).toContain('Paid. ₹640.');
+
+    // "ji" at confirm step keeps English
+    let s2 = stepDialog(createInitialState('en'), '041234567890', 'en').state;
+    s2 = stepDialog(s2, 'ji', 'en').state;
+    expect(s2.lang).toBe('en');
+
+    // Area words in Tamil/Hindi at ask_complaint_area keep English
+    let comp = stepDialog(createInitialState('en'), 'power cut', 'en').state;
+    comp = stepDialog(comp, 'அண்ணா நகர்', 'en').state;
+    expect(comp.lang).toBe('en');
+    expect(comp.step).toBe('confirm_complaint_area');
+
+    // Number words in Hindi at ask_consumer_number keep English
+    const askNum = stepDialog(createInitialState('en'), 'check bill', 'en').state;
+    const numRes = stepDialog(
+      askNum,
+      'शून्य चार एक दो तीन चार पाँच छह सात आठ नौ शून्य',
+      'en',
+    );
+    expect(numRes.state.lang).toBe('en');
+    expect(numRes.state.step).toBe('confirm_consumer_number');
+  });
+
+  it('switches language only on explicit language requests or full different-script utterances at greeting/menu', () => {
+    // Explicit requests mid-flow and at greeting
+    for (const [phrase, expectedLang] of [
+      ['Hindi', 'hi'],
+      ['हिंदी', 'hi'],
+      ['தமிழ்', 'ta'],
+      ['Tamil', 'ta'],
+      ['English', 'en'],
+      ['speak Hindi', 'hi'],
+      ['தமிழில் பேசு', 'ta'],
+    ] as const) {
+      const startLang = expectedLang === 'en' ? 'hi' : 'en';
+      const midState = stepDialog(createInitialState(startLang), 'check bill', startLang).state;
+      const res = stepDialog(midState, phrase, startLang);
+      expect(res.state.lang, phrase).toBe(expectedLang);
+      expect(res.state.step, phrase).toBe('ask_consumer_number');
+      expect(res.reply, phrase).toBe(STRINGS[expectedLang].askConsumerNumber);
+    }
+
+    // Full different-script utterance at greeting switches language
+    const taGreeting = stepDialog(createInitialState('en'), 'என் மின்சார பில் எவ்வளவு', 'en');
+    expect(taGreeting.state.lang).toBe('ta');
+    expect(taGreeting.state.step).toBe('ask_consumer_number');
+
+    const hiGreeting = stepDialog(createInitialState('en'), 'मेरा बिजली बिल कितना है', 'en');
+    expect(hiGreeting.state.lang).toBe('hi');
+    expect(hiGreeting.state.step).toBe('ask_consumer_number');
+
+    // Romanized utterance at greeting does NOT switch language
+    const romanGreeting = stepDialog(createInitialState('en'), 'current bill evlo irukku', 'en');
+    expect(romanGreeting.state.lang).toBe('en');
+  });
+});

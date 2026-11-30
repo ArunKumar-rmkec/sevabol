@@ -1,3 +1,4 @@
+import { detectLanguageChoice } from './langDetect';
 import type { Intent, Lang } from './types';
 
 function escapeRegex(s: string): string {
@@ -156,12 +157,18 @@ const COMPLAINT_PHRASES = [
   'current illa',
   'current illai',
   'current pochu',
+  'current poiduchu',
+  'current poiruchu',
+  'light poiduchu',
+  'light pochu',
+  'power poiduchu',
   'min thadai',
   'light gayi',
   'light gai',
   'light nahi',
   'bijli gayi',
   'bijli gai',
+  'bijli chali gayi',
   'bijli nahi',
   'bijli cut',
   'batti gul',
@@ -186,11 +193,16 @@ const COMPLAINT_INDIC = [
   'மின் தடை',
   'பவர் கட்',
   'கரண்ட் இல்ல',
+  'கரண்ட் இல்லை',
   'கரன்ட் இல்ல',
+  'கரன்ட் இல்லை',
   'கரண்ட் போச்சு',
+  'மின்சாரம் போச்சு',
+  'மின்சாரம் போயிடுச்சு',
   'மின்சாரம் இல்லை',
   'புகார்',
   'बिजली गई',
+  'बिजली चली गई',
   'बिजली नहीं',
   'बिजली कटी',
   'बिजली कट',
@@ -610,6 +622,62 @@ const HINGLISH_MARKERS = [
   'dhanyavad',
   'shukriya',
 ];
+
+const EXPLICIT_LANG_PHRASES: Array<{ lang: Lang; pattern: RegExp }> = [
+  {
+    lang: 'ta',
+    pattern:
+      /\b(?:speak\s+tamil|in\s+tamil|switch\s+to\s+tamil|tamil\s+please|tamizh\s+please)\b|தமிழில்(?:\s+பேசு|\s+பேசுங்கள்)?/i,
+  },
+  {
+    lang: 'hi',
+    pattern:
+      /\b(?:speak\s+hindi|in\s+hindi|switch\s+to\s+hindi|hindi\s+mein(?:\s+bolo)?|hindi\s+please)\b|हिन्दी\s+में(?:\s+बोलो|\s+बोलिए)?|हिंदी\s+में(?:\s+बोलो|\s+बोलिए)?/i,
+  },
+  {
+    lang: 'en',
+    pattern:
+      /\b(?:speak\s+english|in\s+english|switch\s+to\s+english|english\s+please)\b|இங்கிலீஷில்\s+பேசு|ஆங்கிலத்தில்\s+பேசு|इंग्लिश\s+में(?:\s+बोलो)?|अंग्रेजी\s+में(?:\s+बोलो)?/i,
+  },
+];
+
+/**
+ * Detects an explicit request to switch conversation language (e.g. "Hindi", "हिंदी",
+ * "தமிழ்", "Tamil", "English", "speak Hindi", "தமிழில் பேசு").
+ * Does NOT trigger on yes/no, digits, or casual Romanized words.
+ */
+export function detectExplicitLanguageRequest(
+  utterance: string,
+): { lang: Lang; pure: boolean } | null {
+  const trimmed = utterance.normalize('NFC').trim();
+  if (!trimmed) return null;
+
+  const stripped = trimmed
+    .replace(
+      /^(?:please\s+|pls\s+|kindly\s+|switch\s+to\s+|change\s+to\s+|use\s+|speak\s+|in\s+)/i,
+      '',
+    )
+    .replace(/\s+(?:please|pls|பேசு|பேசுங்கள்|बोलो|बोलिए)$/iu, '')
+    .replace(/[.!?]+$/g, '')
+    .trim();
+
+  const pureMatch = detectLanguageChoice(stripped);
+  if (pureMatch && stripped.split(/\s+/).length <= 2) {
+    return { lang: pureMatch, pure: true };
+  }
+
+  for (const entry of EXPLICIT_LANG_PHRASES) {
+    if (entry.pattern.test(trimmed)) {
+      const remainder = trimmed
+        .replace(entry.pattern, ' ')
+        .replace(/[,.;:!?]+/g, ' ')
+        .trim();
+      return { lang: entry.lang, pure: remainder.length === 0 };
+    }
+  }
+
+  return null;
+}
 
 /**
  * Detects language from script or clear Tanglish/Hinglish words.
