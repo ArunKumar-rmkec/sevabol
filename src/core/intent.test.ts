@@ -61,6 +61,55 @@ describe('detectIntent', () => {
     expect(detectIntent('no cancel payment', { expectingYesNo: true })).toBe('no');
     expect(detectIntent('aama kattunga', { expectingYesNo: true })).toBe('yes');
     expect(detectIntent('nahi mat bharo', { expectingYesNo: true })).toBe('no');
+
+    // Bare pay / கட்டு / भरो mean bill_pay at greeting, but yes when expectingYesNo
+    expect(detectIntent('pay')).toBe('bill_pay');
+    expect(detectIntent('கட்டு')).toBe('bill_pay');
+    expect(detectIntent('भरो')).toBe('bill_pay');
+
+    for (const phrase of [
+      'pay',
+      'pay it',
+      'pay now',
+      'ok pay',
+      'go ahead and pay',
+      'sure',
+      'sure go ahead',
+      'pay pannu',
+      'pannu',
+      'pannunga',
+      'கட்டு',
+      'கட்டுங்க',
+      'கட்டுங்கள்',
+      'ஆமா கட்டு',
+      'கட்டிடு',
+      'भरो',
+      'भर दो',
+      'भर दीजिए',
+      'कर दो',
+      'कर दीजिए',
+      'पे कर दो',
+      'pay kar do',
+      'haan bhar do',
+      'kar do',
+      'bhar do',
+    ]) {
+      expect(detectIntent(phrase, { expectingYesNo: true }), phrase).toBe('yes');
+    }
+
+    for (const noPhrase of [
+      'no',
+      'வேண்டாம்',
+      'नहीं',
+      'nahi',
+      'cancel',
+      'stop',
+      'illa',
+      'mat karo',
+      "don't",
+    ]) {
+      expect(detectIntent(noPhrase, { expectingYesNo: true }), noPhrase).toBe('no');
+    }
   });
 });
 

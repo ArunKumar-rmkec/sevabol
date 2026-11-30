@@ -117,6 +117,33 @@ const YES_INDIC = [
   'ओके',
 ];
 
+const CONFIRM_YES_ASCII = [
+  'pay',
+  'pay it',
+  'pay now',
+  'pay pannu',
+  'ok pay',
+  'go ahead and pay',
+  'pay kar do',
+  'haan bhar do',
+  'bhar do',
+  'bharo',
+  'kattu',
+  'kattunga',
+];
+
+const CONFIRM_YES_INDIC = [
+  'கட்டு',
+  'கட்டுங்க',
+  'கட்டுங்கள்',
+  'ஆமா கட்டு',
+  'கட்டிடு',
+  'भरो',
+  'भर दो',
+  'भर दीजिए',
+  'पे कर दो',
+];
+
 const COMPLAINT_PHRASES = [
   'power cut',
   'no power',
@@ -238,6 +265,7 @@ const BILL_PAY_ASCII = [
   'kattunga',
   'bharna',
   'bharo',
+  'bhar do',
   'bhugtan',
   'jama',
   'chuka',
@@ -249,9 +277,14 @@ const BILL_PAY_INDIC = [
   'கட்டணும்',
   'கட்டலாம்',
   'கட்டுங்க',
+  'கட்டுங்கள்',
+  'கட்டிடு',
   'யுபிஐ',
   'भरना',
   'भरो',
+  'भर दो',
+  'भर दीजिए',
+  'पे कर दो',
   'भुगतान',
   'जमा कर',
   'पेमेंट',
@@ -327,7 +360,7 @@ export interface DetectIntentOptions {
 }
 
 export function detectIntent(utterance: string, options?: DetectIntentOptions): Intent {
-  const lower = utterance.toLowerCase().trim();
+  const lower = utterance.replace(/[’‘]/g, "'").toLowerCase().trim();
   if (!lower) return 'unknown';
 
   const hasNegation =
@@ -337,7 +370,13 @@ export function detectIntent(utterance: string, options?: DetectIntentOptions): 
 
   if (options?.expectingYesNo) {
     if (hasNegation) return 'no';
-    if (hasYes) return 'yes';
+    if (
+      hasYes ||
+      hasAsciiWord(lower, CONFIRM_YES_ASCII) ||
+      hasSubstring(lower, CONFIRM_YES_INDIC)
+    ) {
+      return 'yes';
+    }
   }
 
   // Negated actions like "don't pay" / "cancel payment" -> no

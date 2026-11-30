@@ -548,7 +548,7 @@ export function stepDialog(
       );
     }
 
-    if (intent === 'no' || baseState.attempts >= 1) {
+    if (intent === 'no') {
       return withReply(
         {
           ...baseState,
@@ -558,6 +558,21 @@ export function stepDialog(
           attempts: 0,
         },
         s.paymentCancelled,
+      );
+    }
+
+    if (baseState.attempts >= 3) {
+      return withReply(
+        {
+          ...baseState,
+          step: 'greeting',
+          pendingFlow: null,
+          pendingDigits: null,
+          previousDigits: null,
+          pendingArea: null,
+          attempts: 0,
+        },
+        s.paymentUnclearFallback,
       );
     }
 

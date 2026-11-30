@@ -10,6 +10,7 @@ import {
   localizeCertificate,
   localizeDate,
 } from './strings';
+import type { Lang } from './types';
 
 describe('dialog state machine — bill status flow', () => {
   it('completes bill status end-to-end in English with spoken words and confirmation', () => {
@@ -259,36 +260,68 @@ describe('dialog state machine — bill pay & certificate status & rules', () =>
     expect(rPaid.state.paidConsumerNumbers).toContain('041234567890');
   });
 
-  it('accepts Tamil, Hindi, Tanglish, and Hinglish confirmations for UPI payment', () => {
-    for (const [lang, confirmWord] of [
+  it('accepts Tamil, Hindi, English, Tanglish, and Hinglish payment confirmations including bare pay words', () => {
+    const cases: Array<readonly [Lang, string]> = [
+      // English
+      ['en', 'pay'],
+      ['en', 'pay it'],
+      ['en', 'pay now'],
+      ['en', 'ok pay'],
+      ['en', 'go ahead'],
+      ['en', 'go ahead and pay'],
+      ['en', 'sure'],
+      ['en', 'sure go ahead'],
+      // Tamil & Tanglish
       ['ta', 'பண்ணுங்க'],
       ['ta', 'aama seri'],
+      ['ta', 'pay pannu'],
+      ['ta', 'pannu'],
+      ['ta', 'pannunga'],
+      ['ta', 'கட்டு'],
+      ['ta', 'கட்டுங்க'],
+      ['ta', 'கட்டுங்கள்'],
+      ['ta', 'ஆமா கட்டு'],
+      ['ta', 'கட்டிடு'],
+      // Hindi & Hinglish
       ['hi', 'कर दो'],
       ['hi', 'haan ji'],
-      ['en', 'go ahead'],
-    ] as const) {
+      ['hi', 'भरो'],
+      ['hi', 'भर दो'],
+      ['hi', 'भर दीजिए'],
+      ['hi', 'कर दीजिए'],
+      ['hi', 'पे कर दो'],
+      ['hi', 'pay kar do'],
+      ['hi', 'haan bhar do'],
+      ['hi', 'kar do'],
+      ['hi', 'bhar do'],
+    ];
+
+    for (const [lang, confirmWord] of cases) {
       let state = createInitialState(lang);
       state = stepDialog(state, '041234567890', lang).state;
       state = stepDialog(state, lang === 'ta' ? 'ஆமாம்' : lang === 'hi' ? 'हाँ' : 'yes', lang).state;
       expect(state.step).toBe('confirm_payment');
 
       const paid = stepDialog(state, confirmWord, lang);
-      expect(paid.ui.showUpiModal).toBe(true);
+      expect(paid.ui.showUpiModal, `${lang}:${confirmWord}`).toBe(true);
       expect(paid.ui.receiptCard?.amount).toBe(640);
       expect(paid.state.paidConsumerNumbers).toContain('041234567890');
     }
   });
 
-  it('never pays on unclear input or multilingual no', () => {
+  it('never pays on multilingual no and re-asks up to 3 times before returning to menu', () => {
     for (const [lang, noWord] of [
       ['ta', 'வேண்டாம்'],
       ['ta', 'இல்லை'],
+      ['ta', 'illa'],
       ['hi', 'नहीं'],
       ['hi', 'nahi'],
+      ['hi', 'mat karo'],
+      ['en', "don't"],
     ] as const) {
       let state = createInitialState(lang);
       state = stepDialog(state, '041234567890', lang).state;
-      state = stepDialog(state, lang === 'ta' ? 'ஆமாம்' : 'हाँ', lang).state;
+      state = stepDialog(state, lang === 'ta' ? 'ஆமாம்' : lang === 'hi' ? 'हाँ' : 'yes', lang).state;
       expect(state.step).toBe('confirm_payment');
 
       const cancelled = stepDialog(state, noWord, lang);
@@ -297,16 +330,49 @@ describe('dialog state machine — bill pay & certificate status & rules', () =>
       expect(cancelled.state.paidConsumerNumbers).toHaveLength(0);
     }
 
-    // Unclear utterances never pay even after repeated attempts
-    let unclearState = createInitialState('en');
-    unclearState = stepDialog(unclearState, '041234567890', 'en').state;
-    unclearState = stepDialog(unclearState, 'yes', 'en').state;
-    const u1 = stepDialog(unclearState, 'maybe later', 'en');
-    expect(u1.ui.showUpiModal).toBeFalsy();
-    const u2 = stepDialog(u1.state, 'hmm not sure', 'en');
-    expect(u2.ui.showUpiModal).toBeFalsy();
-    expect(u2.state.step).toBe('anything_else');
-    expect(u2.state.paidConsumerNumbers).toHaveLength(0);
+    // Re-asks up to 3 times in en, ta, hi, then returns to menu WITHOUT paying
+    for (const [lang, unclearText, expectedMenuHint] of [
+      ['en', 'maybe later', "didn't understand"],
+      ['ta', 'அப்புறம் பார்க்கலாம்', 'புரியவில்லை'],
+      ['hi', 'बाद में देखते हैं', 'समझ नहीं आया'],
+    ] as const) {
+      let state = createInitialState(lang);
+      state = stepDialog(state, '041234567890', lang).state;
+      state = stepDialog(
+        state,
+        lang === 'ta' ? 'ஆமாம்' : lang === 'hi' ? 'हाँ' : 'yes',
+        lang,
+      ).state;
+      expect(state.step).toBe('confirm_payment');
+
+      for (let i = 0; i < 3; i++) {
+        const reask = stepDialog(state, unclearText, lang);
+        expect(reask.state.step).toBe('confirm_payment');
+        expect(reask.ui.showUpiModal).toBeFalsy();
+        expect(reask.state.paidConsumerNumbers).toHaveLength(0);
+        state = reask.state;
+      }
+
+      const fallback = stepDialog(state, unclearText, lang);
+      expect(fallback.state.step).toBe('greeting');
+      expect(fallback.state.pendingFlow).toBeNull();
+      expect(fallback.state.pendingDigits).toBeNull();
+      expect(fallback.ui.showUpiModal).toBeFalsy();
+      expect(fallback.ui.receiptCard).toBeUndefined();
+      expect(fallback.state.paidConsumerNumbers).toHaveLength(0);
+      expect(fallback.reply.toLowerCase()).toContain(expectedMenuHint);
+    }
+
+    // Clear yes after re-asks still completes payment
+    let retryPay = createInitialState('en');
+    retryPay = stepDialog(retryPay, '041234567890', 'en').state;
+    retryPay = stepDialog(retryPay, 'yes', 'en').state;
+    retryPay = stepDialog(retryPay, 'hmm', 'en').state;
+    retryPay = stepDialog(retryPay, 'what was that', 'en').state;
+    expect(retryPay.step).toBe('confirm_payment');
+    const confirmed = stepDialog(retryPay, 'pay it', 'en');
+    expect(confirmed.ui.showUpiModal).toBe(true);
+    expect(confirmed.state.paidConsumerNumbers).toContain('041234567890');
   });
 
   it('completes certificate status flow by application number or mobile', () => {

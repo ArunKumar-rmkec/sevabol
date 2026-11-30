@@ -48,6 +48,7 @@ export interface LanguageStrings {
   confirmPayment: (amount: number, dueDate: string) => string;
   paymentSuccess: (amount: number) => string;
   paymentCancelled: string;
+  paymentUnclearFallback: string;
   alreadyPaid: (amount: number) => string;
   askCertId: string;
   repromptCertId: (heardCount: number) => string;
@@ -279,6 +280,8 @@ export const STRINGS: Record<Lang, LanguageStrings> = {
     paymentSuccess: (amount) =>
       `Paid. ₹${amount}. I've sent you an SMS receipt. Anything else?`,
     paymentCancelled: 'Payment cancelled. Anything else?',
+    paymentUnclearFallback:
+      "Sorry, I didn't understand. Check or pay bill, check certificate, or report power cut?",
     alreadyPaid: (amount) =>
       `Bill of ₹${amount} is already paid. Anything else?`,
     askCertId: 'Say your 8-digit application or 10-digit mobile number.',
@@ -404,6 +407,8 @@ export const STRINGS: Record<Lang, LanguageStrings> = {
     paymentSuccess: (amount) =>
       `கட்டப்பட்டது. ₹${amount}. SMS ரசீது அனுப்பப்பட்டது. வேறு உதவி?`,
     paymentCancelled: 'பணம் கட்டுவது ரத்து செய்யப்பட்டது. வேறு உதவி?',
+    paymentUnclearFallback:
+      'புரியவில்லை. பில் பார்க்க, கட்ட, சான்றிதழ், அல்லது மின்தடை புகார். என்ன வேண்டும்?',
     alreadyPaid: (amount) =>
       `₹${amount} பில் ஏற்கனவே கட்டப்பட்டுவிட்டது. வேறு உதவி?`,
     askCertId: 'உங்கள் 8 இலக்க விண்ணப்ப எண் அல்லது 10 இலக்க மொபைல் எண்ணைச் சொல்லுங்கள்.',
@@ -531,6 +536,8 @@ export const STRINGS: Record<Lang, LanguageStrings> = {
     paymentSuccess: (amount) =>
       `₹${amount} जमा हो गया। SMS रसीद भेज दी है। और कुछ?`,
     paymentCancelled: 'भुगतान रद्द कर दिया गया। और कुछ?',
+    paymentUnclearFallback:
+      'समझ नहीं आया। बिल देखें, भरें, प्रमाणपत्र जांचें, या बिजली शिकायत करें?',
     alreadyPaid: (amount) =>
       `₹${amount} का बिल पहले से जमा है। और कुछ?`,
     askCertId: 'अपना 8 अंकों का आवेदन नंबर या 10 अंकों का मोबाइल नंबर बताएं।',
