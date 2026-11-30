@@ -15,7 +15,7 @@ import {
 import {
   applyPartialCorrection,
   extractDigits,
-  formatDigitsInGroupsOfThree,
+  formatForReadback,
 } from './numbers';
 import { localizeName, STRINGS } from './strings';
 import type {
@@ -82,7 +82,7 @@ function tryPartialCorrection(
       previousDigits: corrected,
       attempts: 0,
     },
-    STRINGS[lang].confirmNumber(formatDigitsInGroupsOfThree(corrected)),
+    STRINGS[lang].confirmNumber(formatForReadback(corrected)),
   );
 }
 
@@ -152,7 +152,7 @@ function startFlowFromIntent(
     (options.allowImplicit12Digits && intent === 'unknown' && digits.length === 12)
   ) {
     if (digits.length === 12) {
-      const grouped = formatDigitsInGroupsOfThree(digits);
+      const grouped = formatForReadback(digits);
       return withReply(
         {
           ...baseState,
@@ -178,7 +178,7 @@ function startFlowFromIntent(
 
   if (intent === 'bill_pay') {
     if (digits.length === 12) {
-      const grouped = formatDigitsInGroupsOfThree(digits);
+      const grouped = formatForReadback(digits);
       return withReply(
         {
           ...baseState,
@@ -266,7 +266,7 @@ function startFlowFromIntent(
 
   if (intent === 'certificate_status') {
     if (digits.length === 8 || digits.length === 10) {
-      const grouped = formatDigitsInGroupsOfThree(digits);
+      const grouped = formatForReadback(digits);
       return withReply(
         {
           ...baseState,
@@ -408,7 +408,7 @@ export function stepDialog(
   if (baseState.step === 'ask_consumer_number') {
     const digits = extractDigits(trimmed, effectiveLang);
     if (digits.length === 12) {
-      const grouped = formatDigitsInGroupsOfThree(digits);
+      const grouped = formatForReadback(digits);
       return withReply(
         {
           ...baseState,
@@ -469,7 +469,7 @@ export function stepDialog(
   if (baseState.step === 'confirm_consumer_number') {
     const digits = extractDigits(trimmed, effectiveLang);
     if (digits.length === 12 && digits !== baseState.pendingDigits) {
-      const grouped = formatDigitsInGroupsOfThree(digits);
+      const grouped = formatForReadback(digits);
       return withReply(
         {
           ...baseState,
@@ -625,7 +625,7 @@ export function stepDialog(
       );
     }
 
-    const grouped = formatDigitsInGroupsOfThree(baseState.pendingDigits ?? '');
+    const grouped = formatForReadback(baseState.pendingDigits ?? '');
     return withReply(baseState, s.confirmNumber(grouped));
   }
 
@@ -722,7 +722,7 @@ export function stepDialog(
   if (baseState.step === 'ask_cert_id') {
     const digits = extractDigits(trimmed, effectiveLang);
     if (digits.length === 8 || digits.length === 10) {
-      const grouped = formatDigitsInGroupsOfThree(digits);
+      const grouped = formatForReadback(digits);
       return withReply(
         {
           ...baseState,
@@ -786,7 +786,7 @@ export function stepDialog(
       (digits.length === 8 || digits.length === 10) &&
       digits !== baseState.pendingDigits
     ) {
-      const grouped = formatDigitsInGroupsOfThree(digits);
+      const grouped = formatForReadback(digits);
       return withReply(
         {
           ...baseState,
@@ -880,7 +880,7 @@ export function stepDialog(
       );
     }
 
-    const grouped = formatDigitsInGroupsOfThree(baseState.pendingDigits ?? '');
+    const grouped = formatForReadback(baseState.pendingDigits ?? '');
     return withReply(baseState, s.confirmNumber(grouped));
   }
 
@@ -943,7 +943,7 @@ export function stepDialog(
       };
       const complaintCard = createComplaintRecord(areaObj, baseState.history.length);
       const ticketDigits = complaintCard.ticketNumber.replace(/\D/g, '');
-      const groupedDigits = formatDigitsInGroupsOfThree(ticketDigits);
+      const groupedDigits = formatForReadback(ticketDigits);
       const historyItem = {
         id: `complaint-${complaintCard.ticketNumber}-${baseState.history.length + 1}`,
         type: 'complaint' as const,
@@ -1064,7 +1064,7 @@ export function repromptForStep(state: DialogState, lang: Lang): DialogResult {
         keypadLength: 12,
       });
     case 'confirm_consumer_number': {
-      const grouped = formatDigitsInGroupsOfThree(state.pendingDigits ?? '');
+      const grouped = formatForReadback(state.pendingDigits ?? '');
       return withReply(nextState, s.confirmNumber(grouped));
     }
     case 'confirm_payment': {
@@ -1087,7 +1087,7 @@ export function repromptForStep(state: DialogState, lang: Lang): DialogResult {
         keypadLength: 10,
       });
     case 'confirm_cert_id': {
-      const grouped = formatDigitsInGroupsOfThree(state.pendingDigits ?? '');
+      const grouped = formatForReadback(state.pendingDigits ?? '');
       return withReply(nextState, s.confirmNumber(grouped));
     }
     case 'ask_complaint_area':

@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { formatDigitsInGroupsOfThree } from '../core/numbers';
+import { formatForReadback } from '../core/numbers';
 import { localizeName, STRINGS } from '../core/strings';
 import type { Lang, ReceiptInfo } from '../core/types';
 
@@ -33,7 +33,7 @@ export function UpiModal({ receipt, lang, onComplete }: UpiModalProps) {
 
       <div className="upi-amount">₹{receipt.amount}</div>
       <div className="upi-payee">
-        {localizeName(receipt, lang)} • {formatDigitsInGroupsOfThree(receipt.consumerNumber)}
+        {localizeName(receipt, lang)} • {formatForReadback(receipt.consumerNumber)}
       </div>
 
       <div className="upi-spinner-row" aria-live="polite">

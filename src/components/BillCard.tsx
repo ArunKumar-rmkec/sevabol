@@ -1,4 +1,4 @@
-import { formatDigitsInGroupsOfThree } from '../core/numbers';
+import { formatForReadback } from '../core/numbers';
 import { localizeDate, localizeName, STRINGS } from '../core/strings';
 import type { ConsumerRecord, Lang } from '../core/types';
 
@@ -25,7 +25,7 @@ export function BillCard({ bill, lang }: BillCardProps) {
       </div>
 
       <div className="bill-name">{localizeName(bill, lang)}</div>
-      <div className="bill-number">{formatDigitsInGroupsOfThree(bill.consumerNumber)}</div>
+      <div className="bill-number">{formatForReadback(bill.consumerNumber)}</div>
 
       <div className="bill-metrics">
         <div>

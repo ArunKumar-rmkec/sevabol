@@ -3,6 +3,7 @@ import {
   applyPartialCorrection,
   extractDigits,
   formatDigitsInGroupsOfThree,
+  formatForReadback,
   parsePartialCorrection,
 } from './numbers';
 
@@ -108,6 +109,19 @@ describe('extractDigits', () => {
     expect(extractDigits('ट्रिपल शून्य', 'hi')).toBe('000');
     expect(extractDigits('041234 डबल 5 6 ट्रिपल 0', 'hi')).toBe('041234556000');
   });
+
+  it('extracts Hindi compound number words 11-99, Tamil tens, and English pairs (C6)', () => {
+    expect(extractDigits('चौंतीस', 'hi')).toBe('34');
+    expect(extractDigits('ग्यारह बाईस तैंतीस चवालीस पचपन छियासठ सतहत्तर अट्ठासी निन्यानवे', 'hi')).toBe(
+      '112233445566778899',
+    );
+    expect(extractDigits('चौदह सत्ताईस उनतालीस तिरपन चौंसठ अठहत्तर नवासी', 'hi')).toBe('14273953647889');
+    expect(extractDigits('gyarah barah chauntis chhappan ninyanwe', 'hi')).toBe('1112345699');
+    expect(
+      extractDigits('பத்து பதினொன்று பன்னிரண்டு இருபது முப்பது நாற்பது ஐம்பது அறுபது எழுபது எண்பது தொண்ணூறு', 'ta'),
+    ).toBe('1011122030405060708090');
+    expect(extractDigits('twelve thirty four', 'en')).toBe('1234');
+  });
 });
 
 describe('partial digit correction parsing', () => {
@@ -149,9 +163,16 @@ describe('partial digit correction parsing', () => {
   });
 });
 
-describe('formatDigitsInGroupsOfThree', () => {
+describe('formatDigitsInGroupsOfThree and formatForReadback', () => {
   it('formats 12-digit numbers in space-separated groups of three', () => {
     expect(formatDigitsInGroupsOfThree('041234567890')).toBe('041 234 567 890');
     expect(formatDigitsInGroupsOfThree('9840123456')).toBe('984 012 345 6');
+  });
+
+  it('formats 12-digit as 3-3-3-3, 10-digit as 5-5, and 8-digit as 4-4 for readback (C5)', () => {
+    expect(formatForReadback('041234567890')).toBe('041 234 567 890');
+    expect(formatForReadback('9840123456')).toBe('98401 23456');
+    expect(formatForReadback('20260101')).toBe('2026 0101');
+    expect(formatForReadback('48213')).toBe('482 13');
   });
 });

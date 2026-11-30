@@ -1,4 +1,4 @@
-import { formatDigitsInGroupsOfThree } from '../core/numbers';
+import { formatForReadback } from '../core/numbers';
 import { localizeDate, localizeName, STRINGS } from '../core/strings';
 import type { Lang, ReceiptInfo } from '../core/types';
 
@@ -35,7 +35,7 @@ export function ReceiptCard({ receipt, lang }: ReceiptCardProps) {
         <div>
           <span className="metric-label">{ui.consumerLabel}</span>
           <span className="metric-value receipt-mono">
-            {formatDigitsInGroupsOfThree(receipt.consumerNumber)}
+            {formatForReadback(receipt.consumerNumber)}
           </span>
         </div>
         <div>

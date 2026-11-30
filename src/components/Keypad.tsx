@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { formatDigitsInGroupsOfThree } from '../core/numbers';
+import { formatForReadback } from '../core/numbers';
 import { STRINGS } from '../core/strings';
 import type { Lang } from '../core/types';
 
@@ -42,7 +42,7 @@ export function Keypad({ lang, maxLength, onSubmit }: KeypadProps) {
         </span>
       </div>
       <div className="keypad-display" aria-live="polite">
-        {digits ? formatDigitsInGroupsOfThree(digits) : '— — — —'}
+        {digits ? formatForReadback(digits) : '— — — —'}
       </div>
       <div className="keypad-grid">
         {KEYS.map((key) => {

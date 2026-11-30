@@ -387,7 +387,7 @@ describe('dialog state machine — bill pay & certificate status & rules', () =>
     const r2 = stepDialog(state, '9840123456', 'en');
     state = r2.state;
     expect(state.step).toBe('confirm_cert_id');
-    expect(r2.reply).toContain('984 012 345 6');
+    expect(r2.reply).toContain('98401 23456');
 
     const r3 = stepDialog(state, 'yes', 'en');
     expect(r3.state.step).toBe('anything_else');
@@ -410,7 +410,7 @@ describe('dialog state machine — bill pay & certificate status & rules', () =>
     );
     state = r2.state;
     expect(state.step).toBe('confirm_cert_id');
-    expect(r2.reply).toContain('944 321 098 7');
+    expect(r2.reply).toContain('94432 10987');
 
     // User rejects readback -> re-ask only that number
     const rNo = stepDialog(state, 'नहीं गलत है', 'hi');
@@ -425,7 +425,7 @@ describe('dialog state machine — bill pay & certificate status & rules', () =>
     );
     state = rApp.state;
     expect(state.step).toBe('confirm_cert_id');
-    expect(rApp.reply).toContain('202 601 01');
+    expect(rApp.reply).toContain('2026 0101');
 
     const rYes = stepDialog(state, 'हाँ सही है', 'hi');
     expect(rYes.state.step).toBe('anything_else');
@@ -800,7 +800,7 @@ describe('repromptForStep — mid-flow language switching', () => {
       expect(r4.reply).toBe(s.askCertId);
 
       const r5 = repromptForStep(confirmCert, lang);
-      expect(r5.reply).toBe(s.confirmNumber('202 601 01'));
+      expect(r5.reply).toBe(s.confirmNumber('2026 0101'));
       expect(r5.state.pendingDigits).toBe('20260101');
 
       const r6 = repromptForStep(askArea, lang);
