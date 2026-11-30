@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { AreaPicker } from './components/AreaPicker';
 import { BillCard } from './components/BillCard';
 import { CertificateCard } from './components/CertificateCard';
 import { ComplaintCard } from './components/ComplaintCard';
@@ -583,6 +584,8 @@ export function App() {
       ...prev,
       showKeypad: reprompt.ui.showKeypad,
       keypadLength: reprompt.ui.keypadLength ?? prev.keypadLength,
+      showAreaPicker: reprompt.ui.showAreaPicker,
+      showNotFoundHint: reprompt.ui.showNotFoundHint ?? prev.showNotFoundHint,
       billCard: reprompt.ui.billCard ?? prev.billCard,
     }));
     setReply(reprompt.reply);
@@ -714,7 +717,11 @@ export function App() {
     (isDigitStep && micError !== null && micError !== 'no-speech');
   const keypadLength =
     dialogUI.keypadLength ?? (dialogState.step === 'ask_cert_id' ? 10 : 12);
-  const showTextInput = isDemoMode || micError !== null || (!sttSupported && !isDemoMode);
+  const showTextInput =
+    isDemoMode ||
+    micError !== null ||
+    (!sttSupported && !isDemoMode) ||
+    Boolean(dialogUI.showAreaPicker);
 
   return (
     <main
@@ -731,57 +738,59 @@ export function App() {
         </div>
 
         <div className="top-controls">
-          {isDemoMode && (
+          <div className="top-actions">
+            {isDemoMode && (
+              <button
+                type="button"
+                data-testid="reset-demo"
+                className="reset-demo-btn"
+                onClick={handleResetDemo}
+                aria-label={s.ui.resetDemo}
+                title={s.ui.resetDemo}
+              >
+                {s.ui.resetDemo}
+              </button>
+            )}
+
             <button
               type="button"
-              data-testid="reset-demo"
-              className="reset-demo-btn"
-              onClick={handleResetDemo}
-              aria-label={s.ui.resetDemo}
-              title={s.ui.resetDemo}
+              data-testid="large-text-toggle"
+              className={`a11y-toggle ${largeText ? 'a11y-toggle-on' : ''}`}
+              onClick={() => setLargeText((prev) => !prev)}
+              aria-pressed={largeText}
+              aria-label={largeText ? s.ui.largeTextOn : s.ui.largeTextOff}
+              title={largeText ? s.ui.largeTextOn : s.ui.largeTextOff}
             >
-              {s.ui.resetDemo}
+              <span aria-hidden="true">A+</span>
             </button>
-          )}
 
-          <button
-            type="button"
-            data-testid="large-text-toggle"
-            className={`a11y-toggle ${largeText ? 'a11y-toggle-on' : ''}`}
-            onClick={() => setLargeText((prev) => !prev)}
-            aria-pressed={largeText}
-            aria-label={largeText ? s.ui.largeTextOn : s.ui.largeTextOff}
-            title={largeText ? s.ui.largeTextOn : s.ui.largeTextOff}
-          >
-            <span aria-hidden="true">A+</span>
-          </button>
-
-          <button
-            type="button"
-            data-testid="hands-free-toggle"
-            className={`hf-toggle ${handsFree ? 'hf-toggle-on' : 'hf-toggle-off'}`}
-            onClick={handleToggleHandsFree}
-            aria-pressed={handsFree}
-            aria-label={handsFree ? s.ui.handsFreeOn : s.ui.handsFreeOff}
-            title={handsFree ? s.ui.handsFreeOn : s.ui.handsFreeOff}
-          >
-            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
-              {handsFree ? (
-                <>
-                  <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
-                  <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
-                </>
-              ) : (
-                <>
-                  <line x1="2" y1="2" x2="22" y2="22" />
-                  <path d="M18.89 13.23A7.12 7.12 0 0 0 19 12v-2" />
-                  <path d="M5 10v2a7 7 0 0 0 12 5" />
-                  <path d="M15 9.34V5a3 3 0 0 0-5.68-1.33" />
-                </>
-              )}
-            </svg>
-            <span className="hf-toggle-label">{s.ui.handsFreeLabel}</span>
-          </button>
+            <button
+              type="button"
+              data-testid="hands-free-toggle"
+              className={`hf-toggle ${handsFree ? 'hf-toggle-on' : 'hf-toggle-off'}`}
+              onClick={handleToggleHandsFree}
+              aria-pressed={handsFree}
+              aria-label={handsFree ? s.ui.handsFreeOn : s.ui.handsFreeOff}
+              title={handsFree ? s.ui.handsFreeOn : s.ui.handsFreeOff}
+            >
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
+                {handsFree ? (
+                  <>
+                    <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
+                    <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+                  </>
+                ) : (
+                  <>
+                    <line x1="2" y1="2" x2="22" y2="22" />
+                    <path d="M18.89 13.23A7.12 7.12 0 0 0 19 12v-2" />
+                    <path d="M5 10v2a7 7 0 0 0 12 5" />
+                    <path d="M15 9.34V5a3 3 0 0 0-5.68-1.33" />
+                  </>
+                )}
+              </svg>
+              <span className="hf-toggle-label">{s.ui.handsFreeLabel}</span>
+            </button>
+          </div>
 
           <div className="lang-pills" role="group" aria-label={s.ui.changeLang}>
             {(['ta', 'hi', 'en'] as Lang[]).map((code) => (
@@ -899,6 +908,10 @@ export function App() {
         <MicErrorBanner errorCode={micError} lang={activeLang} onRetry={handleRetryMic} />
       )}
 
+      {dialogUI.showAreaPicker && (
+        <AreaPicker lang={activeLang} onSelect={processUtterance} />
+      )}
+
       {showKeypadFallback && (
         <Keypad
           lang={activeLang}
@@ -930,7 +943,11 @@ export function App() {
       )}
 
       {isDemoMode && (
-        <HowItWorksStrip lang={activeLang} onSelectSample={processUtterance} />
+        <HowItWorksStrip
+          lang={activeLang}
+          showSampleHint={Boolean(dialogUI.showNotFoundHint)}
+          onSelectSample={processUtterance}
+        />
       )}
 
       <section className="mic-dock">

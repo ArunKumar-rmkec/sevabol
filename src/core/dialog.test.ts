@@ -961,3 +961,108 @@ describe('language flip safeguards (C1)', () => {
     expect(romanGreeting.state.lang).toBe('en');
   });
 });
+
+describe('complaint area validation, not-found limits, and state resets (C2, C4, C9)', () => {
+  it('validates complaint area and shows tappable area picker after 3 failed tries', () => {
+    let state = stepDialog(createInitialState('en'), 'power cut', 'en').state;
+    expect(state.step).toBe('ask_complaint_area');
+
+    // Reject greeting, yes/no, and <3-letter words
+    for (const bad of ['hello', 'yes', 'ok']) {
+      const res = stepDialog(state, bad, 'en');
+      expect(res.state.step, bad).toBe('ask_complaint_area');
+      state = res.state;
+    }
+
+    expect(state.attempts).toBe(3);
+    const lastFail = stepDialog(
+      stepDialog(stepDialog(stepDialog(createInitialState('en'), 'power cut', 'en').state, 'hello', 'en').state, 'no', 'en').state,
+      'ok',
+      'en',
+    );
+    // Actually on 2nd fail ("no" at ask_complaint_area cancels to anything_else); test non-no invalid inputs:
+    let s2 = stepDialog(createInitialState('en'), 'power cut', 'en').state;
+    const f1 = stepDialog(s2, 'hello', 'en');
+    expect(f1.ui.showAreaPicker).toBeFalsy();
+    const f2 = stepDialog(f1.state, 'yes', 'en');
+    expect(f2.ui.showAreaPicker).toBeFalsy();
+    const f3 = stepDialog(f2.state, 'ab', 'en');
+    expect(f3.state.step).toBe('ask_complaint_area');
+    expect(f3.ui.showAreaPicker).toBe(true);
+    expect(f3.reply.toLowerCase()).toContain('tap');
+
+    // Selecting a valid area from picker continues cleanly
+    const picked = stepDialog(f3.state, 'Madurai', 'en');
+    expect(picked.state.step).toBe('confirm_complaint_area');
+    expect(picked.state.pendingArea).toBe('Madurai');
+    expect(lastFail.state.step).toBe('anything_else');
+  });
+
+  it('tracks not-found consumer/cert attempts across confirmations, shows keypad + hint on 3rd, and resets to menu on 4th', () => {
+    // Consumer number not-found cycle
+    let state = stepDialog(createInitialState('en'), 'check bill', 'en').state;
+    for (const badNum of ['999999999991', '999999999992']) {
+      state = stepDialog(state, badNum, 'en').state;
+      expect(state.step).toBe('confirm_consumer_number');
+      const nf = stepDialog(state, 'yes', 'en');
+      expect(nf.state.step).toBe('ask_consumer_number');
+      expect(nf.ui.showKeypad).toBe(false);
+      state = nf.state;
+    }
+
+    // 3rd not-found triggers keypad + helpful hint + menu offer
+    state = stepDialog(state, '999999999993', 'en').state;
+    const nf3 = stepDialog(state, 'yes', 'en');
+    expect(nf3.state.step).toBe('ask_consumer_number');
+    expect(nf3.state.notFoundCount).toBe(3);
+    expect(nf3.ui.showKeypad).toBe(true);
+    expect(nf3.ui.showNotFoundHint).toBe(true);
+    expect(nf3.reply.toLowerCase()).toContain('check the number on your bill');
+    expect(nf3.reply.toLowerCase()).toContain('menu');
+
+    // 4th not-found breaks loop back to menu
+    const c4 = stepDialog(nf3.state, '999999999994', 'en').state;
+    const nf4 = stepDialog(c4, 'yes', 'en');
+    expect(nf4.state.step).toBe('greeting');
+    expect(nf4.state.notFoundCount).toBe(0);
+
+    // Certificate not-found cycle
+    let certState = stepDialog(createInitialState('ta'), 'சான்றிதழ் நிலை', 'ta').state;
+    for (const badCert of ['99990001', '99990002']) {
+      certState = stepDialog(certState, badCert, 'ta').state;
+      certState = stepDialog(certState, 'ஆமாம்', 'ta').state;
+      expect(certState.step).toBe('ask_cert_id');
+    }
+    certState = stepDialog(certState, '99990003', 'ta').state;
+    const certNf3 = stepDialog(certState, 'ஆமாம்', 'ta');
+    expect(certNf3.ui.showKeypad).toBe(true);
+    expect(certNf3.ui.showNotFoundHint).toBe(true);
+    expect(certNf3.reply).toContain('மெனு');
+  });
+
+  it('clears previousDigits, pendingArea, pendingDigits, attempts, and notFoundCount on start/menu/finish (C9)', () => {
+    let state = stepDialog(createInitialState('en'), 'check bill', 'en').state;
+    state = stepDialog(state, '041234567890', 'en').state;
+    expect(state.previousDigits).toBe('041234567890');
+
+    // Confirm and pay -> clears all pending state
+    state = stepDialog(state, 'yes', 'en').state;
+    expect(state.previousDigits).toBeNull();
+    const paid = stepDialog(state, 'yes', 'en');
+    expect(paid.state.previousDigits).toBeNull();
+    expect(paid.state.pendingDigits).toBeNull();
+    expect(paid.state.pendingArea).toBeNull();
+    expect(paid.state.attempts).toBe(0);
+    expect(paid.state.notFoundCount).toBe(0);
+
+    // Partial complaint flow then menu command -> clears pendingArea & attempts
+    let comp = stepDialog(paid.state, 'power cut', 'en').state;
+    comp = stepDialog(comp, 'Madurai', 'en').state;
+    expect(comp.pendingArea).toBe('Madurai');
+    const back = stepDialog(comp, 'menu', 'en');
+    expect(back.state.step).toBe('greeting');
+    expect(back.state.pendingArea).toBeNull();
+    expect(back.state.previousDigits).toBeNull();
+    expect(back.state.attempts).toBe(0);
+  });
+});

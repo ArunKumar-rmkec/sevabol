@@ -528,4 +528,33 @@ test.describe('SevaBol V2 E2E flows', () => {
       }
     }
   });
+
+  test('(l) complaint area picker appears after 3 invalid attempts and submits selected area', async ({
+    page,
+  }) => {
+    await installSpeechMock(page, { supported: false, speakDurationMs: 40 });
+    await page.addInitScript(() => {
+      window.localStorage.setItem('sevabol_lang_v1', 'en');
+    });
+
+    await page.goto('./?demo=1');
+    await page.getByTestId('demo-input').fill('power cut');
+    await page.getByTestId('demo-send').click();
+
+    for (const bad of ['hello', 'yes', 'xy']) {
+      await page.getByTestId('demo-input').fill(bad);
+      await page.getByTestId('demo-send').click();
+    }
+
+    const picker = page.getByTestId('area-picker');
+    await expect(picker).toBeVisible();
+    await expect(page.getByTestId('area-option')).toHaveCount(5);
+    await expect(page.getByTestId('demo-input')).toBeVisible();
+
+    await page.getByTestId('area-option').first().click();
+    await expect(page.getByTestId('reply')).toContainText('Anna Nagar');
+    await page.getByTestId('demo-input').fill('yes');
+    await page.getByTestId('demo-send').click();
+    await expect(page.getByTestId('complaint-card')).toContainText('Anna Nagar');
+  });
 });

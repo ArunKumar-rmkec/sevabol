@@ -86,16 +86,21 @@ function tryPartialCorrection(
   );
 }
 
+const CLEARED_FLOW_FIELDS = {
+  pendingFlow: null,
+  pendingDigits: null,
+  previousDigits: null,
+  pendingArea: null,
+  attempts: 0,
+  notFoundCount: 0,
+} as const;
+
 export function createInitialState(lang: Lang = 'en'): DialogState {
   return {
     step: 'greeting',
     lang,
-    pendingFlow: null,
-    pendingDigits: null,
-    previousDigits: null,
-    pendingArea: null,
+    ...CLEARED_FLOW_FIELDS,
     lastConsumerNumber: null,
-    attempts: 0,
     silenceCount: 0,
     lastPrompt: STRINGS[lang].greeting,
     paidConsumerNumbers: [],
@@ -126,11 +131,7 @@ function resetToMenu(baseState: DialogState, effectiveLang: Lang): DialogResult 
     {
       ...baseState,
       step: 'greeting',
-      pendingFlow: null,
-      pendingDigits: null,
-      previousDigits: null,
-      pendingArea: null,
-      attempts: 0,
+      ...CLEARED_FLOW_FIELDS,
     },
     STRINGS[effectiveLang].greeting,
   );
@@ -155,12 +156,11 @@ function startFlowFromIntent(
       return withReply(
         {
           ...baseState,
+          ...CLEARED_FLOW_FIELDS,
           step: 'confirm_consumer_number',
           pendingFlow: 'bill_status',
           pendingDigits: digits,
           previousDigits: digits,
-          pendingArea: null,
-          attempts: 0,
         },
         s.confirmNumber(grouped),
       );
@@ -168,12 +168,9 @@ function startFlowFromIntent(
     return withReply(
       {
         ...baseState,
+        ...CLEARED_FLOW_FIELDS,
         step: 'ask_consumer_number',
         pendingFlow: 'bill_status',
-        pendingDigits: null,
-        previousDigits: null,
-        pendingArea: null,
-        attempts: 0,
       },
       s.askConsumerNumber,
     );
@@ -185,12 +182,11 @@ function startFlowFromIntent(
       return withReply(
         {
           ...baseState,
+          ...CLEARED_FLOW_FIELDS,
           step: 'confirm_consumer_number',
           pendingFlow: 'bill_pay',
           pendingDigits: digits,
           previousDigits: digits,
-          pendingArea: null,
-          attempts: 0,
         },
         s.confirmNumber(grouped),
       );
@@ -212,8 +208,7 @@ function startFlowFromIntent(
             {
               ...baseState,
               step: 'anything_else',
-              pendingFlow: null,
-              pendingDigits: null,
+              ...CLEARED_FLOW_FIELDS,
             },
             s.alreadyPaid(consumer.amount),
             { showKeypad: false, billCard: effectiveConsumer },
@@ -222,10 +217,10 @@ function startFlowFromIntent(
         return withReply(
           {
             ...baseState,
+            ...CLEARED_FLOW_FIELDS,
             step: 'confirm_payment',
             pendingFlow: 'bill_pay',
             pendingDigits: consumer.consumerNumber,
-            attempts: 0,
           },
           s.confirmPayment(consumer.amount, consumer.dueDate),
           { showKeypad: false, billCard: effectiveConsumer },
@@ -236,12 +231,9 @@ function startFlowFromIntent(
     return withReply(
       {
         ...baseState,
+        ...CLEARED_FLOW_FIELDS,
         step: 'ask_consumer_number',
         pendingFlow: 'bill_pay',
-        pendingDigits: null,
-        previousDigits: null,
-        pendingArea: null,
-        attempts: 0,
       },
       s.askConsumerNumber,
     );
@@ -253,12 +245,10 @@ function startFlowFromIntent(
       return withReply(
         {
           ...baseState,
+          ...CLEARED_FLOW_FIELDS,
           step: 'confirm_complaint_area',
           pendingFlow: 'complaint',
-          pendingDigits: null,
-          previousDigits: null,
           pendingArea: matchedArea.area,
-          attempts: 0,
         },
         s.confirmComplaintArea(localizeArea(matchedArea, effectiveLang)),
       );
@@ -266,12 +256,9 @@ function startFlowFromIntent(
     return withReply(
       {
         ...baseState,
+        ...CLEARED_FLOW_FIELDS,
         step: 'ask_complaint_area',
         pendingFlow: 'complaint',
-        pendingDigits: null,
-        previousDigits: null,
-        pendingArea: null,
-        attempts: 0,
       },
       s.askComplaintArea,
     );
@@ -283,12 +270,11 @@ function startFlowFromIntent(
       return withReply(
         {
           ...baseState,
+          ...CLEARED_FLOW_FIELDS,
           step: 'confirm_cert_id',
           pendingFlow: 'certificate_status',
           pendingDigits: digits,
           previousDigits: digits,
-          pendingArea: null,
-          attempts: 0,
         },
         s.confirmNumber(grouped),
       );
@@ -296,12 +282,9 @@ function startFlowFromIntent(
     return withReply(
       {
         ...baseState,
+        ...CLEARED_FLOW_FIELDS,
         step: 'ask_cert_id',
         pendingFlow: 'certificate_status',
-        pendingDigits: null,
-        previousDigits: null,
-        pendingArea: null,
-        attempts: 0,
       },
       s.askCertId,
     );
@@ -407,11 +390,7 @@ export function stepDialog(
         {
           ...baseState,
           step: 'greeting',
-          pendingFlow: null,
-          pendingDigits: null,
-          previousDigits: null,
-          pendingArea: null,
-          attempts: 0,
+          ...CLEARED_FLOW_FIELDS,
         },
         s.goodbye,
         EMPTY_UI,
@@ -460,10 +439,7 @@ export function stepDialog(
         {
           ...baseState,
           step: 'anything_else',
-          pendingFlow: null,
-          pendingDigits: null,
-          previousDigits: null,
-          attempts: 0,
+          ...CLEARED_FLOW_FIELDS,
         },
         baseState.pendingFlow === 'bill_pay' ? s.paymentCancelled : s.anythingElsePrompt,
       );
@@ -522,17 +498,35 @@ export function stepDialog(
     if (intent === 'yes') {
       const consumer = findConsumer(baseState.pendingDigits);
       if (!consumer) {
-        const nextAttempts = baseState.attempts + 1;
+        const nextNotFound = (baseState.notFoundCount ?? 0) + 1;
+        if (nextNotFound >= 4) {
+          return resetToMenu(baseState, effectiveLang);
+        }
+        if (nextNotFound >= 3) {
+          return withReply(
+            {
+              ...baseState,
+              step: 'ask_consumer_number',
+              pendingDigits: null,
+              previousDigits: null,
+              attempts: nextNotFound,
+              notFoundCount: nextNotFound,
+            },
+            s.consumerNotFoundHint,
+            { showKeypad: true, keypadLength: 12, showNotFoundHint: true },
+          );
+        }
         return withReply(
           {
             ...baseState,
             step: 'ask_consumer_number',
             pendingDigits: null,
             previousDigits: null,
-            attempts: nextAttempts,
+            attempts: nextNotFound,
+            notFoundCount: nextNotFound,
           },
           s.consumerNotFound,
-          { showKeypad: nextAttempts >= 3, keypadLength: 12 },
+          { showKeypad: false },
         );
       }
 
@@ -548,10 +542,7 @@ export function stepDialog(
               ...baseState,
               step: 'anything_else',
               lastConsumerNumber: consumer.consumerNumber,
-              pendingDigits: null,
-              previousDigits: null,
-              pendingFlow: null,
-              attempts: 0,
+              ...CLEARED_FLOW_FIELDS,
             },
             s.alreadyPaid(consumer.amount),
             { showKeypad: false, billCard: effectiveConsumer },
@@ -564,7 +555,9 @@ export function stepDialog(
             step: 'confirm_payment',
             lastConsumerNumber: consumer.consumerNumber,
             previousDigits: null,
+            pendingArea: null,
             attempts: 0,
+            notFoundCount: 0,
           },
           s.confirmPayment(consumer.amount, consumer.dueDate),
           { showKeypad: false, billCard: effectiveConsumer },
@@ -593,10 +586,7 @@ export function stepDialog(
             ...baseState,
             step: 'anything_else',
             lastConsumerNumber: consumer.consumerNumber,
-            pendingDigits: null,
-            previousDigits: null,
-            pendingFlow: null,
-            attempts: 0,
+            ...CLEARED_FLOW_FIELDS,
             history: [historyItem, ...baseState.history],
           },
           reply,
@@ -611,8 +601,10 @@ export function stepDialog(
           lastConsumerNumber: consumer.consumerNumber,
           pendingDigits: consumer.consumerNumber,
           previousDigits: null,
+          pendingArea: null,
           pendingFlow: 'bill_pay',
           attempts: 0,
+          notFoundCount: 0,
           history: [historyItem, ...baseState.history],
         },
         reply,
@@ -644,9 +636,7 @@ export function stepDialog(
         {
           ...baseState,
           step: 'anything_else',
-          pendingFlow: null,
-          pendingDigits: null,
-          attempts: 0,
+          ...CLEARED_FLOW_FIELDS,
         },
         s.paymentCancelled,
       );
@@ -683,10 +673,8 @@ export function stepDialog(
         {
           ...baseState,
           step: 'anything_else',
-          pendingFlow: null,
-          pendingDigits: null,
+          ...CLEARED_FLOW_FIELDS,
           lastConsumerNumber: consumer.consumerNumber,
-          attempts: 0,
           paidConsumerNumbers: paidList,
           history: [historyItem, ...baseState.history],
         },
@@ -705,9 +693,7 @@ export function stepDialog(
         {
           ...baseState,
           step: 'anything_else',
-          pendingFlow: null,
-          pendingDigits: null,
-          attempts: 0,
+          ...CLEARED_FLOW_FIELDS,
         },
         s.paymentCancelled,
       );
@@ -718,11 +704,7 @@ export function stepDialog(
         {
           ...baseState,
           step: 'greeting',
-          pendingFlow: null,
-          pendingDigits: null,
-          previousDigits: null,
-          pendingArea: null,
-          attempts: 0,
+          ...CLEARED_FLOW_FIELDS,
         },
         s.paymentUnclearFallback,
       );
@@ -771,10 +753,7 @@ export function stepDialog(
         {
           ...baseState,
           step: 'anything_else',
-          pendingFlow: null,
-          pendingDigits: null,
-          previousDigits: null,
-          attempts: 0,
+          ...CLEARED_FLOW_FIELDS,
         },
         s.anythingElsePrompt,
       );
@@ -836,17 +815,35 @@ export function stepDialog(
     if (intent === 'yes') {
       const cert = findCertificate(baseState.pendingDigits);
       if (!cert) {
-        const nextAttempts = baseState.attempts + 1;
+        const nextNotFound = (baseState.notFoundCount ?? 0) + 1;
+        if (nextNotFound >= 4) {
+          return resetToMenu(baseState, effectiveLang);
+        }
+        if (nextNotFound >= 3) {
+          return withReply(
+            {
+              ...baseState,
+              step: 'ask_cert_id',
+              pendingDigits: null,
+              previousDigits: null,
+              attempts: nextNotFound,
+              notFoundCount: nextNotFound,
+            },
+            s.certNotFoundHint,
+            { showKeypad: true, keypadLength: 10, showNotFoundHint: true },
+          );
+        }
         return withReply(
           {
             ...baseState,
             step: 'ask_cert_id',
             pendingDigits: null,
             previousDigits: null,
-            attempts: nextAttempts,
+            attempts: nextNotFound,
+            notFoundCount: nextNotFound,
           },
           s.certNotFound,
-          { showKeypad: nextAttempts >= 3, keypadLength: 10 },
+          { showKeypad: false },
         );
       }
 
@@ -862,10 +859,7 @@ export function stepDialog(
         {
           ...baseState,
           step: 'anything_else',
-          pendingDigits: null,
-          previousDigits: null,
-          pendingFlow: null,
-          attempts: 0,
+          ...CLEARED_FLOW_FIELDS,
           history: [historyItem, ...baseState.history],
         },
         s.certStatusResult(cert),
@@ -901,9 +895,7 @@ export function stepDialog(
         {
           ...baseState,
           step: 'anything_else',
-          pendingFlow: null,
-          pendingArea: null,
-          attempts: 0,
+          ...CLEARED_FLOW_FIELDS,
         },
         s.anythingElsePrompt,
       );
@@ -922,10 +914,22 @@ export function stepDialog(
       );
     }
 
+    const nextAttempts = baseState.attempts + 1;
+    if (nextAttempts >= 3) {
+      return withReply(
+        {
+          ...baseState,
+          attempts: nextAttempts,
+        },
+        s.showAreaPicker,
+        { showKeypad: false, showAreaPicker: true },
+      );
+    }
+
     return withReply(
       {
         ...baseState,
-        attempts: baseState.attempts + 1,
+        attempts: nextAttempts,
       },
       s.repromptComplaintArea,
     );
@@ -954,9 +958,7 @@ export function stepDialog(
         {
           ...baseState,
           step: 'anything_else',
-          pendingFlow: null,
-          pendingArea: null,
-          attempts: 0,
+          ...CLEARED_FLOW_FIELDS,
           history: [historyItem, ...baseState.history],
         },
         s.complaintRegistered(groupedDigits, complaintCard.estimatedRestoration),
@@ -1012,9 +1014,7 @@ export function handleSilence(state: DialogState, lang: Lang): DialogResult {
       {
         ...state,
         step: 'anything_else',
-        pendingFlow: null,
-        pendingDigits: null,
-        attempts: 0,
+        ...CLEARED_FLOW_FIELDS,
       },
       s.paymentCancelled,
     );
@@ -1091,7 +1091,10 @@ export function repromptForStep(state: DialogState, lang: Lang): DialogResult {
       return withReply(nextState, s.confirmNumber(grouped));
     }
     case 'ask_complaint_area':
-      return withReply(nextState, s.askComplaintArea);
+      return withReply(nextState, s.askComplaintArea, {
+        showKeypad: false,
+        showAreaPicker: state.attempts >= 3,
+      });
     case 'confirm_complaint_area': {
       const areaObj = resolveAreaInput(state.pendingArea ?? '') ?? {
         area: state.pendingArea ?? '',

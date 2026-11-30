@@ -1,3 +1,4 @@
+import { detectIntent, isClosingPhrase, isMenuCommand } from './intent';
 import type { ComplaintInfo, Lang } from './types';
 
 export interface AreaEntry {
@@ -73,9 +74,15 @@ export function matchKnownArea(utterance: string): ResolvedArea | null {
   return null;
 }
 
+const GREETING_ONLY_RE =
+  /^(?:hello|hi|hey|hlo|vanakkam|namaste|namaskar|good\s+(?:morning|afternoon|evening)|வணக்கம்|नमस्ते|नमस्कार)$/iu;
+
+const AREA_SUFFIX_RE =
+  /\b(?:nagar|colony|road|street|puram|palayam|pakkam|pet|layout|sector|phase|ward|town|village|cross|avenue|salai|theru)\b|நகர்|காலனி|ரோடு|சாலை|தெரு|नगर|कॉलोनी|रोड|सड़क|गली/iu;
+
 /**
  * Resolves an area/locality from user speech: matches known areas first,
- * otherwise cleans and accepts free-text words in any script.
+ * otherwise validates free-text words (at least 3 letters, not a yes/no/intent/menu/greeting).
  */
 export function resolveAreaInput(utterance: string): ResolvedArea | null {
   const matched = matchKnownArea(utterance);
@@ -90,7 +97,24 @@ export function resolveAreaInput(utterance: string): ResolvedArea | null {
     .replace(/^[.,!?;:'"()\-–—]+|[.,!?;:'"()\-–—]+$/g, '')
     .trim();
 
-  if (!cleaned || !/[\p{L}\p{N}]/u.test(cleaned)) return null;
+  const letterCount = (cleaned.match(/\p{L}/gu) ?? []).length;
+  if (!cleaned || letterCount < 3) return null;
+
+  if (
+    GREETING_ONLY_RE.test(cleaned) ||
+    isMenuCommand(cleaned) ||
+    isClosingPhrase(cleaned)
+  ) {
+    return null;
+  }
+
+  if (
+    !AREA_SUFFIX_RE.test(cleaned) &&
+    detectIntent(cleaned, { expectingYesNo: true }) !== 'unknown'
+  ) {
+    return null;
+  }
+
   return { area: cleaned };
 }
 

@@ -3,6 +3,7 @@ import type { Lang } from '../core/types';
 
 interface HowItWorksStripProps {
   lang: Lang;
+  showSampleHint?: boolean;
   onSelectSample: (phrase: string) => void;
 }
 
@@ -39,7 +40,11 @@ const SAMPLE_PHRASES: Record<Lang, Array<{ label: string; phrase: string }>> = {
   ],
 };
 
-export function HowItWorksStrip({ lang, onSelectSample }: HowItWorksStripProps) {
+export function HowItWorksStrip({
+  lang,
+  showSampleHint = false,
+  onSelectSample,
+}: HowItWorksStripProps) {
   const ui = STRINGS[lang].ui;
   const samples = SAMPLE_PHRASES[lang];
 
@@ -97,6 +102,11 @@ export function HowItWorksStrip({ lang, onSelectSample }: HowItWorksStripProps) 
           </button>
         ))}
       </div>
+      {showSampleHint && (
+        <p className="demo-sample-hint" data-testid="demo-sample-hint">
+          {ui.demoSampleHint}
+        </p>
+      )}
     </section>
   );
 }

@@ -43,6 +43,7 @@ export interface LanguageStrings {
   showKeypadConsumer: string;
   confirmNumber: (groupedDigits: string) => string;
   consumerNotFound: string;
+  consumerNotFoundHint: string;
   billStatusUnpaid: (name: string, amount: number, dueDate: string) => string;
   billStatusPaid: (name: string, amount: number) => string;
   confirmPayment: (amount: number, dueDate: string) => string;
@@ -54,9 +55,11 @@ export interface LanguageStrings {
   repromptCertId: (heardCount: number) => string;
   showKeypadCert: string;
   certNotFound: string;
+  certNotFoundHint: string;
   certStatusResult: (cert: CertificateRecord) => string;
   askComplaintArea: string;
   repromptComplaintArea: string;
+  showAreaPicker: string;
   confirmComplaintArea: (area: string) => string;
   complaintRegistered: (groupedTicketDigits: string, eta: string) => string;
   unclearIntent: string;
@@ -117,6 +120,8 @@ export interface LanguageStrings {
     micErrorRetry: string;
     chromeLabel: string;
     resetDemo: string;
+    areaPickerTitle: string;
+    demoSampleHint: string;
   };
 }
 
@@ -272,6 +277,8 @@ export const STRINGS: Record<Lang, LanguageStrings> = {
     showKeypadConsumer: 'Please enter your 12-digit number on the keypad.',
     confirmNumber: (grouped) => `Your number is ${grouped}. Is that right?`,
     consumerNotFound: 'Number not found. Please say another 12-digit number.',
+    consumerNotFoundHint:
+      'Number not found. Please check the number on your bill, use the keypad, or say menu.',
     billStatusUnpaid: (name, amount, dueDate) =>
       `${name}'s bill is ₹${amount}, due ${dueDate}, unpaid. Shall I pay it with UPI?`,
     billStatusPaid: (name, amount) =>
@@ -292,10 +299,13 @@ export const STRINGS: Record<Lang, LanguageStrings> = {
         : "Sorry, didn't catch that. Say application or mobile number.",
     showKeypadCert: 'Please enter your application or mobile number on keypad.',
     certNotFound: 'Certificate not found. Please say another number.',
+    certNotFoundHint:
+      'Certificate not found. Please check your application or mobile number, use the keypad, or say menu.',
     certStatusResult: (cert) =>
       `Your ${cert.certificateType} is ${CERT_STATUS_MAP[cert.status].en}. Anything else?`,
     askComplaintArea: 'Which area or locality has the power cut?',
     repromptComplaintArea: 'Sorry, please say your area or locality name.',
+    showAreaPicker: 'Please tap your area below or type your locality.',
     confirmComplaintArea: (area) => `Your area is ${area}. Is that right?`,
     complaintRegistered: (groupedDigits, eta) =>
       `Complaint TN-PC ${groupedDigits} registered. ETA ${eta}. SMS sent. Anything else?`,
@@ -385,6 +395,8 @@ export const STRINGS: Record<Lang, LanguageStrings> = {
       micErrorRetry: 'Retry mic',
       chromeLabel: 'Chrome',
       resetDemo: 'Reset demo',
+      areaPickerTitle: 'Select your area',
+      demoSampleHint: 'Demo bills: 041234567890, 012233445566 • Cert: 20260101 / 9840123456',
     },
   },
   ta: {
@@ -400,6 +412,8 @@ export const STRINGS: Record<Lang, LanguageStrings> = {
     showKeypadConsumer: 'கீழே உள்ள எண் பலகையில் 12 இலக்க எண்ணை அழுத்துங்கள்.',
     confirmNumber: (grouped) => `உங்கள் எண் ${grouped}. இது சரியா?`,
     consumerNotFound: 'இந்த எண் கிடைக்கவில்லை. வேறு 12 இலக்க எண் சொல்லுங்கள்.',
+    consumerNotFoundHint:
+      'எண் கிடைக்கவில்லை. பில் எண்ணைச் சரிபார்க்கவும், எண் பலகை பயன்படுத்தவும், அல்லது மெனு சொல்லவும்.',
     billStatusUnpaid: (name, amount, dueDate) =>
       `${name} பில் ₹${amount}, கடைசி தேதி ${localizeDate(dueDate, 'ta')}, கட்டவில்லை. UPI மூலம் கட்டலாமா?`,
     billStatusPaid: (name, amount) =>
@@ -420,12 +434,15 @@ export const STRINGS: Record<Lang, LanguageStrings> = {
         : 'புரியவில்லை. விண்ணப்ப அல்லது மொபைல் எண் சொல்லுங்கள்.',
     showKeypadCert: 'கீழே உள்ள எண் பலகையில் விண்ணப்ப அல்லது மொபைல் எண்ணை அழுத்துங்கள்.',
     certNotFound: 'சான்றிதழ் விவரம் கிடைக்கவில்லை. வேறு எண் சொல்லுங்கள்.',
+    certNotFoundHint:
+      'சான்றிதழ் கிடைக்கவில்லை. விண்ணப்ப அல்லது மொபைல் எண்ணைச் சரிபார்க்கவும், எண் பலகை பயன்படுத்தவும், அல்லது மெனு சொல்லவும்.',
     certStatusResult: (cert) => {
       const taType = CERT_TYPE_MAP[cert.certificateType]?.ta ?? cert.certificateType;
       return `உங்கள் ${taType} ${CERT_STATUS_MAP[cert.status].ta}. வேறு உதவி?`;
     },
     askComplaintArea: 'எந்த பகுதியில் மின்தடை? பகுதி பெயரைச் சொல்லுங்கள்.',
     repromptComplaintArea: 'புரியவில்லை. உங்கள் பகுதி பெயரைச் சொல்லுங்கள்.',
+    showAreaPicker: 'கீழே உள்ள பகுதியைத் தட்டவும் அல்லது தட்டச்சு செய்யவும்.',
     confirmComplaintArea: (area) => `உங்கள் பகுதி ${area}. இது சரியா?`,
     complaintRegistered: (groupedDigits, eta) =>
       `புகார் TN-PC ${groupedDigits} பதிவு. ${localizeDuration(eta, 'ta')}-ல் சரிசெய்யப்படும். SMS அனுப்பப்பட்டது. வேறு உதவி?`,
@@ -515,6 +532,8 @@ export const STRINGS: Record<Lang, LanguageStrings> = {
       micErrorRetry: 'மீண்டும் முயல்க',
       chromeLabel: 'Chrome',
       resetDemo: 'டெமோ மீட்டமை',
+      areaPickerTitle: 'பகுதியைத் தேர்ந்தெடுக்கவும்',
+      demoSampleHint: 'மாதிரி பில்: 041234567890, 012233445566 • சான்றிதழ்: 20260101 / 9840123456',
     },
   },
   hi: {
@@ -530,6 +549,8 @@ export const STRINGS: Record<Lang, LanguageStrings> = {
     showKeypadConsumer: 'कृपया नीचे कीपैड पर 12 अंकों का नंबर दबाएं।',
     confirmNumber: (grouped) => `आपका नंबर ${grouped} है। क्या यह सही है?`,
     consumerNotFound: 'यह नंबर नहीं मिला। कृपया दूसरा 12 अंकों का नंबर बताएं।',
+    consumerNotFoundHint:
+      'यह नंबर नहीं मिला। बिल पर नंबर जांचें, कीपैड इस्तेमाल करें, या मेनू बोलें।',
     billStatusUnpaid: (name, amount, dueDate) =>
       `${name} का बिल ₹${amount} बाकी, अंतिम तिथि ${localizeDate(dueDate, 'hi')}। UPI से भर दूँ?`,
     billStatusPaid: (name, amount) =>
@@ -550,12 +571,15 @@ export const STRINGS: Record<Lang, LanguageStrings> = {
         : 'समझ नहीं आया। आवेदन या मोबाइल नंबर बताएं।',
     showKeypadCert: 'कृपया कीपैड पर आवेदन या मोबाइल नंबर दर्ज करें।',
     certNotFound: 'प्रमाणपत्र नहीं मिला। कृपया दूसरा नंबर बताएं।',
+    certNotFoundHint:
+      'प्रमाणपत्र नहीं मिला। आवेदन या मोबाइल नंबर जांचें, कीपैड इस्तेमाल करें, या मेनू बोलें।',
     certStatusResult: (cert) => {
       const hiType = CERT_TYPE_MAP[cert.certificateType]?.hi ?? cert.certificateType;
       return `आपका ${hiType} ${CERT_STATUS_MAP[cert.status].hi} है। और कुछ?`;
     },
     askComplaintArea: 'किस इलाके में बिजली गई है? नाम बताएं।',
     repromptComplaintArea: 'समझ नहीं आया। अपने इलाके का नाम बताएं।',
+    showAreaPicker: 'कृपया नीचे अपना इलाका चुनें या लिखें।',
     confirmComplaintArea: (area) => `आपका इलाका ${area} है। क्या यह सही है?`,
     complaintRegistered: (groupedDigits, eta) =>
       `शिकायत TN-PC ${groupedDigits} दर्ज हुई। ${localizeDuration(eta, 'hi')} में ठीक होगी। SMS भेजा। और कुछ?`,
@@ -645,6 +669,8 @@ export const STRINGS: Record<Lang, LanguageStrings> = {
       micErrorRetry: 'फिर कोशिश करें',
       chromeLabel: 'Chrome',
       resetDemo: 'डेमो रीसेट',
+      areaPickerTitle: 'अपना इलाका चुनें',
+      demoSampleHint: 'डेमो बिल: 041234567890, 012233445566 • प्रमाणपत्र: 20260101 / 9840123456',
     },
   },
 };

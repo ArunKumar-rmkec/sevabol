@@ -94,6 +94,8 @@ export interface ReceiptInfo {
 export interface DialogUI {
   showKeypad: boolean;
   keypadLength?: number;
+  showAreaPicker?: boolean;
+  showNotFoundHint?: boolean;
   billCard?: ConsumerRecord;
   receiptCard?: ReceiptInfo;
   certificateCard?: CertificateRecord;
@@ -110,6 +112,7 @@ export interface DialogState {
   pendingArea?: string | null;
   lastConsumerNumber: string | null;
   attempts: number;
+  notFoundCount?: number;
   silenceCount: number;
   lastPrompt: string;
   paidConsumerNumbers: string[];
