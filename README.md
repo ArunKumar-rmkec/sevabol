@@ -6,6 +6,20 @@ SevaBol helps residents in Tamil Nadu with low or mother-tongue-only literacy—
 
 ---
 
+## Run with Docker
+
+No API keys, no `.env` file, and no backend are required:
+
+```bash
+docker compose up --build
+```
+
+Then open `http://localhost:3000` (or `http://localhost:3000/?demo=1` for typed/chip demo mode). On subsequent runs without code changes, `docker compose up` works directly.
+
+- **Base path handling**: `vite.config.ts` and `scripts/inject-sw-assets.mjs` read `VITE_BASE` at build time (normalizing the trailing slash). GitHub Pages builds use the default `/sevabol/`, while Docker builds with `VITE_BASE=/` so assets, `sw.js`, and `manifest.webmanifest` are served from `/` on port `3000`.
+
+---
+
 ## Key Features
 
 - **Zero API keys, zero backend, zero login (no keys needed)**: Runs 100% client-side in the browser with custom intent detection, multilingual number extraction, and a deterministic dialog state machine (no LLM calls).

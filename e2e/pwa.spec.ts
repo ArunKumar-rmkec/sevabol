@@ -45,10 +45,13 @@ test.describe('PWA offline & manifest checks', () => {
       const reqs = await cache.keys();
       return { v3Key, urls: reqs.map((r) => new URL(r.url).pathname) };
     });
+    const pagePathname = new URL(page.url()).pathname;
+    const basePath = pagePathname.endsWith('/') ? pagePathname : `${pagePathname}/`;
+
     expect(cachedInfo.v3Key).not.toBeNull();
-    expect(cachedInfo.urls).toContain('/sevabol/index.html');
-    expect(cachedInfo.urls).toContain('/sevabol/manifest.webmanifest');
-    expect(cachedInfo.urls).toContain('/sevabol/icons/icon-192.png');
+    expect(cachedInfo.urls).toContain(`${basePath}index.html`);
+    expect(cachedInfo.urls).toContain(`${basePath}manifest.webmanifest`);
+    expect(cachedInfo.urls).toContain(`${basePath}icons/icon-192.png`);
     expect(cachedInfo.urls.some((u) => u.endsWith('.js'))).toBe(true);
     expect(cachedInfo.urls.some((u) => u.endsWith('.css'))).toBe(true);
     const cachedFonts = cachedInfo.urls.filter((u) => /\.(?:woff2?|woff)$/i.test(u));

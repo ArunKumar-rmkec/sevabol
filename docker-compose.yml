@@ -1,0 +1,9 @@
+services:
+  sevabol:
+    build:
+      context: .
+      args:
+        VITE_BASE: ${VITE_BASE:-/}
+    ports:
+      - "3000:3000"
+    restart: unless-stopped
